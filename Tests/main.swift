@@ -1261,7 +1261,7 @@ test("System Settings Qwen extension state parser & QwenBridge step2 guidance wo
         model: "gpt-5.4", hasAPIKey: true, imageMode: "follow_chat", imageBaseURL: "",
         imageModel: "gpt-image-1", hasImageAPIKey: false,
         enableChat: true, enableCompose: true, enableVision: true, enableImage: true,
-        enableWebSearch: true, enableAccountLabel: true, timeoutSeconds: 60, systemPrompt: "", updatedAt: 1797500000
+        enableWebSearch: true, enableAccountLabel: true, timeoutSeconds: 60, updatedAt: 1797500000
     )
 
     let snapDisabled = makeSnapshot(region: .chinaMainland(code: "CH/A"), eligibility: cnElig, qwenBridge: healthyBridge, systemQwenExtension: .disabled)

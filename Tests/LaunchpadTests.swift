@@ -10,14 +10,9 @@ import QuartzCore
         let suite = "MacOverseas.OfficialTest." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
         let board = NSPasteboard.withUniqueName()
-        let keyStoreTmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MacOverseasKeyStoreTest-\(UUID().uuidString).json")
-        QwenBridgeClientKeyStore.testStorageURL = keyStoreTmp
         defer {
             board.releaseGlobally()
             prefs.removePersistentDomain(forName: suite)
-            QwenBridgeClientKeyStore.clearAll()
-            QwenBridgeClientKeyStore.testStorageURL = nil
         }
 
         // 0. Built-in RegionSpoof bundled file SHA-256 verification & output classifier (zero sudo)
@@ -493,7 +488,7 @@ import QuartzCore
         }
         precondition(tiles[2].status == .bridgeOSOnly, "non-27.3 Mac must mark QwenBridge tile as 27.3-only")
         tiles[2].performClick(nil)
-        precondition(app.overlay != nil && findButton("启用免 SIP 千问桥接", inside: app.overlay!.body) == nil, "clicking QwenBridge tile on non-27.3 Mac must show concise 27.3-only notice")
+        precondition(app.overlay != nil && findButton("保存并启用免 SIP 桥接", inside: app.overlay!.body) == nil, "clicking QwenBridge tile on non-27.3 Mac must show concise 27.3-only notice")
         click("关闭")
 
         tiles[0].performClick(nil)
@@ -1181,6 +1176,25 @@ import QuartzCore
             precondition(jaStep.title.contains("Qwen") && jaStep.title.contains("ChatGPT") && jaAct.summary.contains("ChatGPT"), "Japanese Qwen -> ChatGPT step & next action must be localized")
         }
 
+        // A prior save, malformed status, or cancelled approval must leave the legacy file intact.
+        let legacyFile = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: legacyFile) }
+        let marker = Data(UUID().uuidString.utf8)
+        try marker.write(to: legacyFile, options: .withoutOverwriting)
+        let saveID = UUID()
+        var receipt = QwenBridgePublicStatus.notInstalled
+        receipt.lastSaveID = UUID()
+        for data in [Data(), try JSONEncoder().encode(receipt)] {
+            let cleared = try BuiltInQwenBridgeRunner.removeLegacyCache(at: legacyFile, afterSaving: saveID, receipt: data)
+            precondition(!cleared)
+            let retained = try Data(contentsOf: legacyFile)
+            precondition(retained == marker)
+        }
+        receipt.lastSaveID = saveID
+        let confirmed = try BuiltInQwenBridgeRunner.removeLegacyCache(at: legacyFile, afterSaving: saveID, receipt: JSONEncoder().encode(receipt))
+        precondition(confirmed)
+        precondition(!FileManager.default.fileExists(atPath: legacyFile.path))
+
         // Verify built-in zero-SIP QwenBridge runner parser, evaluator status, modal & recovery integration (zh-Hans + ja)
         if case .installed(let msg) = BuiltInQwenBridgeRunner.parseOutput(command: "install", exitCode: 0, rawOutput: "installed|pid:1234|model:gpt-5.4"),
            msg.contains("gpt-5.4") {} else {
@@ -1270,7 +1284,7 @@ import QuartzCore
         precondition(qbHeroTile != nil && findButton("一键交给 AI 全搞定", inside: app.overlay!.body) != nil && findButton("软件内直接搞定", inside: app.overlay!.body) != nil, "CH/A 27.3 Qwen-track ChatGPT modal must expose 3 equal first-class choice tiles including 免 SIP 换大模型")
         qbHeroTile!.performClick(nil)
         precondition(app.overlay != nil && app.overlay!.body.frame.width == 560 && app.overlay!.body.frame.height == 356, "QwenBridge modal should open at 560x356")
-        precondition(findButton("启用免 SIP 千问桥接", inside: app.overlay!.body) != nil && findButton("测试连通（免密码）", inside: app.overlay!.body) != nil, "QwenBridge install modal buttons must be present")
+        precondition(findButton("保存并启用免 SIP 桥接", inside: app.overlay!.body) != nil && findButton("测试连通（免密码）", inside: app.overlay!.body) != nil, "QwenBridge install modal buttons must be present")
 
         // Verify official provider locks baseURL and provides one-click relay switch + model NSComboBox dropdowns
         func collectSubviews<T: NSView>(of type: T.Type, inside root: NSView) -> [T] {
@@ -1287,14 +1301,30 @@ import QuartzCore
         let combos = collectSubviews(of: NSComboBox.self, inside: app.overlay!.body)
         precondition(combos.count == 2 && combos[0].numberOfItems >= 3, "QwenBridge modal must expose chat & image model NSComboBox dropdowns with presets")
         // Verify subtitle fits cleanly inside 516pt without tail ellipsis truncation
-        if let subField = allFields.first(where: { $0.stringValue.contains("仅转发千问 3 域名") }) {
+        if let subField = allFields.first(where: { $0.stringValue.contains("仅处理千问 3 域名") }) {
             let neededW = ceil(subField.sizeThatFits(NSSize(width: 2000, height: 24)).width)
             precondition(neededW <= subField.frame.width + 2, "QwenBridge subtitle must fit without truncation (needed \(neededW) > \(subField.frame.width))")
         }
         // Clicking 切换中转站 unlocks baseURL, clears official URL, and hides the switch button
+        let firstKey = collectSubviews(of: NSSecureTextField.self, inside: app.overlay!.body).first!
+        firstKey.stringValue = "only-for-the-first-destination"
         switchRelayBtn!.performClick(nil)
+        precondition(firstKey.stringValue.isEmpty, "switching provider must discard the unsaved key")
         precondition(lockedOfficialURLField!.isEditable && lockedOfficialURLField!.stringValue.isEmpty && switchRelayBtn!.isHidden, "Clicking 切换中转站 must unlock baseURL and switch to Custom/Relay")
+        firstKey.stringValue = "another-draft"
+        lockedOfficialURLField!.stringValue = "https://different.invalid/v1"
+        lockedOfficialURLField!.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: lockedOfficialURLField))
+        precondition(firstKey.stringValue.isEmpty, "editing a custom destination must discard the previous key")
+        let format = collectSubviews(of: NSPopUpButton.self, inside: app.overlay!.body).first { $0.itemTitles.contains("Google Gemini") && $0.itemTitles.contains("OpenAI Responses") }!
+        firstKey.stringValue = "format-draft"
+        format.selectItem(withTitle: "Google Gemini")
+        _ = format.sendAction(format.action, to: format.target)
+        precondition(firstKey.stringValue.isEmpty, "a format switch may change the effective endpoint")
+        firstKey.stringValue = "discard-on-close"
+        firstKey.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification, object: firstKey))
+        precondition(firstKey.stringValue == "discard-on-close", "ending an edit keeps the draft in the field")
         click("关闭")
+        precondition(firstKey.stringValue.isEmpty, "dismissing the modal must clear unsaved credentials")
 
         // Active healthy QwenBridge satisfies gpt.step0 & gpt.step1 on CH/A 27.3 Mac, appears in diagnostic report, and shows Recovery uninstall button
         let healthyBridge = QwenBridgePublicStatus(
@@ -1303,7 +1333,7 @@ import QuartzCore
             model: "gpt-5.4", hasAPIKey: true, imageMode: "follow_chat", imageBaseURL: "",
             imageModel: "gpt-image-1", hasImageAPIKey: false,
             enableChat: true, enableCompose: true, enableVision: true, enableImage: true,
-            enableWebSearch: true, enableAccountLabel: true, timeoutSeconds: 60, systemPrompt: "", updatedAt: 1797500000
+            enableWebSearch: true, enableAccountLabel: true, timeoutSeconds: 60, updatedAt: 1797500000
         )
         let qwenBridgedSnap = makeSnapshot(
             region: .chinaMainland(code: "CH/A"),
@@ -1324,7 +1354,7 @@ import QuartzCore
         click("关闭")
 
         tiles[2].performClick(nil)
-        precondition(app.overlay != nil && findButton("保存并热更新", inside: app.overlay!.body) != nil && findButton("停用并彻底清理", inside: app.overlay!.body) != nil, "Installed QwenBridge tile must open hot-reload & full uninstall modal")
+        precondition(app.overlay != nil && findButton("保存并重启", inside: app.overlay!.body) != nil && findButton("停用并彻底清理", inside: app.overlay!.body) != nil, "Installed QwenBridge tile must open restart & full uninstall modal")
         click("关闭")
 
         // Healthy QwenBridge + System Settings Qwen disabled -> orange 待开千问 status + direct Siri Settings guidance across tile, ChatGPT step, modal & outcome notice
@@ -1384,15 +1414,7 @@ import QuartzCore
         }
         click("关闭")
 
-        // Verify QwenBridgeClientKeyStore (0600 local persistence), modal key auto-prefill, imageMode/checkbox sync, helper outdated banner & tile tooltip
-        QwenBridgeClientKeyStore.save(apiKey: "sk-saved-openai", provider: .openai, baseURL: "https://api.openai.com/v1")
-        QwenBridgeClientKeyStore.save(apiKey: "sk-saved-relay", provider: .custom, baseURL: "https://relay.example.test/v1")
-        precondition(QwenBridgeClientKeyStore.load(provider: .openai, baseURL: "https://api.openai.com/v1") == "sk-saved-openai", "client key store must recall exact OpenAI key")
-        precondition(QwenBridgeClientKeyStore.load(provider: .custom, baseURL: "https://relay.example.test/v1") == "sk-saved-relay", "client key store must recall exact custom relay key")
-        let ksAttrs = try? FileManager.default.attributesOfItem(atPath: keyStoreTmp.path)
-        let ksPerm = (ksAttrs?[.posixPermissions] as? NSNumber)?.intValue ?? 0
-        precondition((ksPerm & 0o777) == 0o600, "client key store file must enforce 0600 permissions (got \(String(ksPerm, radix: 8)))")
-
+        // Upgrades require re-entry and never prefill a secret from a previous install.
         let outdatedBridgeSnap = makeSnapshot(
             region: .chinaMainland(code: "CH/A"),
             kextDisabled: false,
@@ -1406,7 +1428,7 @@ import QuartzCore
         precondition(tiles[2].status == .bridgeNeedsUpgrade && tiles[2].status?.label == "需更新组件", "outdated helper must surface orange 需更新组件 on QwenBridge tile")
         precondition(tiles[2].toolTip?.contains("gpt-5.4") == true, "running QwenBridge tile tooltip must display active model name")
         tiles[2].performClick(nil)
-        precondition(app.overlay != nil && findButton("升级并热更新", inside: app.overlay!.body) != nil, "outdated helper modal must show 升级并热更新 primary button")
+        precondition(app.overlay != nil && findButton("保存并升级", inside: app.overlay!.body) != nil, "outdated helper modal must show 保存并升级 primary button")
         let outdatedFields = collectSubviews(of: NSTextField.self, inside: app.overlay!.body)
         if let upSub = outdatedFields.first(where: { $0.stringValue.contains("新版桥接组件") }) {
             let neededW = ceil(upSub.sizeThatFits(NSSize(width: 2000, height: 24)).width)
@@ -1415,11 +1437,19 @@ import QuartzCore
             fatalError("expected outdated helper orange subtitle in modal")
         }
         let secureFields = collectSubviews(of: NSSecureTextField.self, inside: app.overlay!.body)
-        precondition(secureFields.first?.stringValue == "sk-saved-openai", "QwenBridge modal must auto-prefill saved local API Key without asking user to re-paste")
+        precondition(secureFields.count == 2 && secureFields.allSatisfy { $0.stringValue.isEmpty })
+        precondition(secureFields[1].isHidden)
         let modalPopups = collectSubviews(of: NSPopUpButton.self, inside: app.overlay!.body)
         let imagePopup = modalPopups.first { $0.itemTitles.contains("关闭画图") }!
         precondition(!imagePopup.itemTitles.contains("自定义兼容"), "image mode popup must not expose non-functional 自定义兼容 option")
         let modalCombos = collectSubviews(of: NSComboBox.self, inside: app.overlay!.body)
+        imagePopup.selectItem(withTitle: "Google Gemini")
+        _ = imagePopup.sendAction(imagePopup.action, to: imagePopup.target)
+        precondition(!secureFields[1].isHidden, "another provider requires a separate credential")
+        secureFields[1].stringValue = "image-draft"
+        imagePopup.selectItem(withTitle: "跟随对话服务商")
+        _ = imagePopup.sendAction(imagePopup.action, to: imagePopup.target)
+        precondition(secureFields[1].isHidden && secureFields[1].stringValue.isEmpty)
         let imgCombo = modalCombos[1]
         let imgCB = findButton("AI 画图与改图", inside: app.overlay!.body)!
         precondition(imgCB.state == .on && imgCombo.isEnabled, "image checkbox and combo should start enabled")
@@ -1428,12 +1458,6 @@ import QuartzCore
         imgCB.performClick(nil)
         precondition(imgCB.state == .on && imgCombo.isEnabled && imagePopup.selectedItem?.title == "跟随对话服务商", "re-checking AI 画图与改图 must restore 跟随对话服务商 and enable image model combo")
         click("关闭")
-
-        // Verify local SSE error extractor
-        let errSSE = "data: {\"session.response.choices[].items[].message.content[].text.value.done\":{\"value\":\"{\\\"content\\\":\\\"大模型调用失败：invalid_api_key\\\"}\"}}\n"
-        precondition(BuiltInQwenBridgeRunner.extractLocalBridgeErrorFromSSE(errSSE).contains("invalid_api_key"), "local bridge SSE error extractor must parse inner content error")
-        QwenBridgeClientKeyStore.clearAll()
-        precondition(!FileManager.default.fileExists(atPath: keyStoreTmp.path), "clearAll must remove local client key store cleanly")
 
         // Japanese localization + header geometry check + QwenBridge 27.3+ tile & Recovery button
         app.apply(snapshot: qwenCHLocked, confirmed: ["gpt.step2"])
@@ -1470,7 +1494,7 @@ import QuartzCore
         rootView.layoutSubtreeIfNeeded()
         precondition(tiles[2].status == .bridgeNeedsUpgrade && tiles[2].status?.label == "更新あり", "Japanese outdated helper status must be 更新あり")
         tiles[2].performClick(nil)
-        precondition(app.overlay != nil && findButton("更新して反映", inside: app.overlay!.body) != nil, "Japanese outdated helper modal must show 更新して反映 button")
+        precondition(app.overlay != nil && findButton("保存して更新", inside: app.overlay!.body) != nil, "Japanese outdated helper modal must show 保存して更新 button")
         let jaUpFields = collectSubviews(of: NSTextField.self, inside: app.overlay!.body)
         if let jaUpSub = jaUpFields.first(where: { $0.stringValue.contains("新版コンポーネント") }) {
             let neededW = ceil(jaUpSub.sizeThatFits(NSSize(width: 2000, height: 24)).width)
@@ -1542,7 +1566,7 @@ import QuartzCore
         precondition(app.overlay != nil && findButton("Stop & Remove Qwen Bridge", inside: app.overlay!.body) != nil, "English Recovery modal must localize QwenBridge uninstall button")
         click("Close")
         tiles[2].performClick(nil)
-        precondition(app.overlay != nil && findButton("Save & Reload", inside: app.overlay!.body) != nil && findButton("Stop & Remove", inside: app.overlay!.body) != nil, "English QwenBridge modal buttons must be localized")
+        precondition(app.overlay != nil && findButton("Save & Restart", inside: app.overlay!.body) != nil && findButton("Stop & Remove", inside: app.overlay!.body) != nil, "English QwenBridge modal buttons must be localized")
         precondition(findButton("Use Relay", inside: app.overlay!.body) != nil, "English QwenBridge modal must localize relay switch button")
         click("Close")
 
@@ -1550,7 +1574,7 @@ import QuartzCore
         rootView.layoutSubtreeIfNeeded()
         precondition(tiles[2].status == .bridgeNeedsUpgrade && tiles[2].status?.label == "Update Needed", "English outdated helper status must be Update Needed")
         tiles[2].performClick(nil)
-        precondition(app.overlay != nil && findButton("Upgrade & Reload", inside: app.overlay!.body) != nil, "English outdated helper modal must show Upgrade & Reload button")
+        precondition(app.overlay != nil && findButton("Save & Upgrade", inside: app.overlay!.body) != nil, "English outdated helper modal must show Save & Upgrade button")
         click("Close")
 
         app.apply(snapshot: qwenBridgedDisabledSnap, confirmed: ["gpt.step2"])

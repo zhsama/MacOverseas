@@ -116,7 +116,7 @@
 |---|---|---|---|
 | **Siri AI / Apple 智能** | **仅 Apple Silicon（Intel 不支持）** + **macOS 15.1+**（中文 / 日语界面 **15.4+**） | 国行 `CH/A` 用内置 `enableMacosAI` 伪装 `LL/A` + 内置一键海外定位 + 外区 ID + 代理 TUN/PCC | 仅国行需调 SIP（外版免） |
 | **Siri ChatGPT 扩展** | **仅 Apple Silicon（Intel 不支持）** + **macOS 15.2+** | 依赖 Apple 智能前置 + OpenAI 支持地区节点（避开香港/大陆）+ 进程走 TUN | 同上 |
-| **Siri 使用任何模型** *(即将发版)* | **仅 Apple Silicon** + **macOS 27.3+ 国区千问轨** | 免关 SIP 本地桥接，将 macOS 27.3+ 国区千问扩展接入 **Claude / DeepSeek / GPT / Gemini / 任意自定义模型**并支持实时 SSE 流式传输；**登录内置双模式**：无中国大陆手机号可点「免手机号一键本地授权」，有 `+86` 手机号也可原样透传官方千问登录（需处于国区千问轨，会取舍 Apple News / 国际版地图 / 原生 ChatGPT 等海外功能；海外机详情见下方 FAQ） | **无需关闭 SIP** |
+| **Siri 使用任何模型** *(即将发版)* | **仅 Apple Silicon** + **macOS 27.3+ 国区千问轨** | 免关 SIP 本地桥接，将 macOS 27.3+ 国区千问扩展接入 **Claude / DeepSeek / GPT / Gemini / 任意自定义模型**并支持实时 SSE 流式传输。仅支持本地授权，未识别或关闭的请求在本机拒绝。需处于国区千问轨，海外功能取舍见 FAQ | **无需关闭 SIP** |
 | **Apple News & News+** | macOS 13+ | 软件内置一键切美区定位与地区（保留中文/日语界面）+ 美/英/加/澳出口校验 | **无需关闭 SIP** |
 | **国际版苹果地图 & 3D** | macOS 13+ | 软件内置一键切旧金山解锁国际服、3D 建筑、街景与海外公交，去掉高德标 | **无需关闭 SIP** |
 | **聚焦搜索与国际天气** | macOS 13+ | 切换系统地区与 `countryd` 至海外 + 代理放行 `*.smoot.apple.com` | **无需关闭 SIP** |
@@ -154,7 +154,9 @@
 <summary>点击展开：高频排障与技术说明（无中国手机号免登千问 / 海外机替换 ChatGPT 技术难题与共建邀请 / Apple News 提示 Feed Unavailable / ChatGPT 登录失败 / 海外版安全与常驻 / 看不到「详细信息…」/ 旧资格锁 uchg 解除失败 / 外置硬盘 / 序列号与保修 / 时区定位 / 系统更新 / 走马灯）</summary>
 
 - **没有中国大陆 `+86` 手机号怎么登录「Siri 使用任何模型」？海外版 Mac 临时想体验怎么办？**  
-  - **免手机号双模式登录**：启用本软件的免 SIP 千问桥接后，在系统设置点击「登录千问」会自动弹出本地双选页——**无中国手机号（含海外用户）**直接点 **「免手机号 · 一键本地快捷授权」**，纯本机完成 OAuth 授权且零数据发往阿里；**有中国大陆手机号**并希望保留官方登录态的用户，可点下方 **「使用官方千问登录」** 原样透明透传。
+  - **本地授权**　桥接开启时，系统仍显示「千问」。账户显示、扩展授权和本机生成的图片读取均由本机处理。官方千问登录、外部令牌和其他图片地址不再转发。需要官方登录时请先停用桥接。此规则只覆盖到达桥接的请求，无法约束系统或其他应用的独立连接。
+  - **升级旧版**　请先确认自己仍有各服务的密钥，再重新输入并保存。旧版明文不会自动导入。保存到系统钥匙串并读回验证后，才移除旧后台配置和当前用户的旧缓存（包括其他地址的旧密钥）。取消管理员授权不会写入新密钥。保存后若证书授权或启动失败，钥匙串中可能已经有新配置，更新失败时原有域名映射仍保留在本机，可重试或彻底清理。
+  - **配置生效范围**　系统服务只保留当前配置，重启时从系统钥匙串读取。保存会重启服务并清空对话与图片缓存。其他本机进程和用户也可能访问回环端口并消耗 API 额度，请勿在不受信任的共享 Mac 上启用。
   - **海外版 Mac（`LL/A` / `J/A` 等）免关 SIP 临时反切国区轨**：按 macOS 27.3 官方 `OSEligibility`（`ChinaPolicy`）策略，非国行机器在 `countryd` 定位锁定为 `CN` 且「媒体与购买项目」账单区为 `CN`（或退出媒体与购买项目登录）并重启后可命中千问轨（苹果白名单原生允许 `en-US` / `en-GB` 等英文系统），随后即可配合上述免手机号本地授权使用任意大模型。**注意代价**：停留在国区轨期间会暂时失去 Apple News、国际版苹果地图与外区原生 ChatGPT，且登回外区 App Store 后会被系统切回海外轨，因此目前仅作为海外极客的临时体验方案。
 - **为什么海外版 Mac 不能免关 SIP 直接把原生「ChatGPT 扩展」换成 Claude / DeepSeek？（「关 SIP + 关 AMFI」路线简析 & 期待各路大神共建！）**  
   - **底层原因**：实查 macOS 27.3 `Anvil.framework` 与苹果远程签名配置 `NSPConfiguration` 发现，苹果对国行千问（`prod-yabuli.qianwen.com`）关闭了隐私代理（`set_usesNWLoader(false)`）走普通 HTTPS，因此能免关 SIP 桥接；但对海外原生 ChatGPT 扩展强制启用了 `set_usesNWLoader(true)`，并将 `api.chatgpt.com` / `auth.openai.com` / `api.openai.com` 锁进 **Cloudflare OHTTP 端到端加密网关（`oai-gateway.cloudflare.com`）**——请求出进程前即完成 HPKE 加密并走 `apple-relay` 中继，普通 `/etc/hosts` 与本地 CA 均无法拦截，且框架内置的 `Overrides` 覆写门控限定仅苹果内部工程机（`isInternalInstall`）生效。
@@ -196,7 +198,7 @@
 - **日常打开与全部体检**：纯只读，**无需管理员密码**。
 - **仅当你主动点击执行并确认以下操作时**，系统密码框会明确提示「Mac解锁助手需要管理员权限」：
   - **一键切海外定位 / 一键恢复**：修改 `/var/db/locationd` 定位配置与 `/private/var/db/com.apple.countryd/countryCodeCache.plist`（首次修改前自动备份至 `/var/db/mac-location-preferences-probe/`，请勿手动删除）。
-  - **Siri 使用任何模型（macOS 27.3+ 千问桥接，仅主动启用时）**：写入或移除 `/Library/Application Support/MacOverseas/QwenBridge/`（经 SHA-256 验签的 `MacQwenBridgeHelper`）、`/Library/LaunchDaemons/com.chuupiaye.macoverseas.qwenbridge.plist`、系统钥匙串中的本机限定 CA（`nameConstraints = critical`，**严格仅限千问 3 域名**，签发叶证书后即粉碎 `ca.key`）以及 `/etc/hosts` 专用 `# MacOverseas-QwenBridge-BEGIN/END` 标记块；API Key 另以用户专属 `0600` 缓存在 `~/Library/Application Support/MacOverseas/qwenbridge-client.json`（卸载时同步彻底清理，**全程免关 SIP**）。
+  - **Siri 使用任何模型（macOS 27.3+ 千问桥接，仅主动启用时）**：写入或移除 `/Library/Application Support/MacOverseas/QwenBridge/`（经 SHA-256 验签的 `MacQwenBridgeHelper`）、`/Library/LaunchDaemons/com.chuupiaye.macoverseas.qwenbridge.plist`、系统钥匙串中的本机限定 CA（`nameConstraints = critical`，**严格仅限千问 3 域名**，签发叶证书后即粉碎 `ca.key`）以及 `/etc/hosts` 专用 `# MacOverseas-QwenBridge-BEGIN/END` 标记块。后台先绑定回环端口，再降权到 `nobody` 后接收请求。密钥只在主动保存时通过本机一次性套接字交给系统服务并写入系统钥匙串，卸载时删除对应条目。
   - **国行区码解锁安装 / 刷新 / 卸载**：写入或移除 `/Library/Extensions/RegionSpoof.kext`、`/Library/Application Support/MacOverseas/region-kext-load.sh` 与 `/Library/LaunchDaemons/com.local.regionkext.plist`。
   - **旧版 Apple CDN 临时 hosts 还原**：仅清理 `/etc/hosts` 中历史遗留的加速标记行（v1.1.0 不再主动写入 `/etc/hosts`）。
 
@@ -210,7 +212,8 @@
 
 - 应用不含任何统计埋点或广告 SDK，不收集、不上传个人身份信息。
 - 体检期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性与 Star 数检查）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
-- 仅当你主动配置并启用 **「Siri 使用任何模型（千问桥接）」** 时，本地守护进程与配置弹窗才会向你自行填写的模型 API 端点（如 OpenAI / Anthropic / Gemini / xAI / DeepSeek 或自定义地址）发起模型拉取、连通测试与对话转发请求，并通过系统 DNS 或公共 DNS（`223.5.5.5` / `119.29.29.29` / `1.1.1.1`）绕过 `/etc/hosts` 透传官方千问 `+86` OAuth 登录（选择「免手机号一键本地授权」时零数据发往阿里）；API Key 仅以 `0600` 权限保存在本机，绝不写入脱敏报告或日志。
+- 「Siri 使用任何模型」仅在点击刷新或测试时用当前输入的密钥直连所选地址，不保存。保存后，对话、撰写及视觉内容只发往所选服务。官方 OpenAI 地址为 `https://api.openai.com/v1`，请求设置 `store: false`，仍适用 [OpenAI 数据保留规则](https://developers.openai.com/api/docs/guides/your-data)。桥接拒绝重定向、未知请求和禁用功能，不会改投千问。
+- 绘图跟随对话服务时可使用参考图。另选绘图服务需独立密钥，绘图提示词会发送给该服务，参考图不会跨服务发送。仅接收直接返回的图片数据，不下载第三方链接。
 - 完整公网 IP 仅在内存中完成分流比对后即刻脱敏为 `a.b.*.*` 并丢弃，界面展示、脱敏报告与 AI 提示词均不包含完整真实 IP、经纬度坐标、密码、API Key 或订阅链接（出口为 `CN` 或非代理本地家宽直连时进一步隐藏 ASN、运营商与城市信息）。
 - 使用「交给 AI 全搞定」时，脱敏指令会写入本机仅当前用户可读文件 `~/Library/Caches/MacOverseas/ai-handoff-latest.md`（权限 `0600`）；若主动点击网页版 AI（如 ChatGPT / Claude / Grok / Perplexity），脱敏指令会经由 URL 参数传给对应网页。
 

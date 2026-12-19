@@ -32,6 +32,7 @@ HELPER_SIZE="$(/usr/bin/stat -f %z "$HELPER_BIN")"
 
 QWEN_HELPER_SOURCES=(
   "$ROOT/Helper/QwenBridgeProtocol.swift"
+  "$ROOT/Helper/QwenBridgeCredentials.swift"
   "$ROOT/Helper/QwenBridgeLLM.swift"
   "$ROOT/Helper/QwenBridgeServer.swift"
   "$ROOT/Helper/QwenBridgeMain.swift"
@@ -81,6 +82,7 @@ CORE_SOURCES=(
 )
 APP_SOURCES=(
   "$ROOT/Helper/QwenBridgeProtocol.swift"
+  "$ROOT/Helper/QwenBridgeCredentials.swift"
   "$ROOT/Helper/QwenBridgeLLM.swift"
   "$ROOT/Sources/Localization.swift"
   "$ROOT/Sources/GeneratedRules.swift"
@@ -104,6 +106,7 @@ swiftc -O -framework Foundation -framework IOKit -framework ImageIO -framework S
 echo "[4/9] Running QwenBridge protocol, constrained CA & live loopback TLS tests (zero sudo)..."
 swiftc -O -swift-version 5 -parse-as-library "${QWEN_HELPER_FRAMEWORKS[@]}" \
   "$ROOT/Helper/QwenBridgeProtocol.swift" \
+  "$ROOT/Helper/QwenBridgeCredentials.swift" \
   "$ROOT/Helper/QwenBridgeLLM.swift" \
   "$ROOT/Helper/QwenBridgeServer.swift" \
   "$ROOT/Tests/QwenBridgeTests.swift" -o "$BUILD_TMP/qwen-bridge-tests"

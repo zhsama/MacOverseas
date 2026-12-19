@@ -2354,32 +2354,14 @@ enum LocalSystemInspector {
         status.hostsActive = hostsActive
 
         if installed {
-            let pidStr = (runReadOnlyCommand("/usr/bin/pgrep", args: ["-f", "\(QwenBridgeConstants.helperInstallPath) serve"]) ?? "")
-                .components(separatedBy: .newlines)
-                .first?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if let pid = Int32(pidStr), pid > 0 {
-                status.running = true
-                status.pid = pid
-            } else {
-                status.running = false
-                status.pid = nil
-            }
-            let sha1Raw = (try? String(contentsOfFile: QwenBridgeConstants.publicCASHA1Path, encoding: .utf8))
-                ?? (try? String(contentsOfFile: QwenBridgeConstants.caSHA1Path, encoding: .utf8))
-            if let sha1 = sha1Raw?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
-               sha1.count == 40 {
-                let secOut = runReadOnlyCommand("/usr/bin/security", args: ["find-certificate", "-a", "-Z", "-c", "MacOverseas QwenBridge Local CA", "/Library/Keychains/System.keychain"]) ?? ""
-                let inSystemKeychain = secOut.uppercased().contains(sha1)
-                if inSystemKeychain,
-                   let cert = QwenBridgeTrustTool.loadCertificate(fromPEMPath: QwenBridgeConstants.publicCACertPath) {
-                    status.certTrusted = QwenBridgeTrustTool.sha1Hex(of: cert) == sha1
-                        && QwenBridgeTrustTool.isTrustedInAdminDomain(cert)
-                } else {
-                    status.certTrusted = inSystemKeychain
-                }
-            } else {
-                status.certTrusted = false
+            let processes = runReadOnlyCommand("/usr/bin/pgrep", args: QwenBridgeRuntime.processArguments) ?? ""
+            status.pid = QwenBridgeRuntime.readPID(processes: processes)
+            status.running = status.pid != nil
+            status.certTrusted = QwenBridgeTrustTool.hasVerifiedPublicTrust { sha in
+                let output = runReadOnlyCommand("/usr/bin/security", args: [
+                    "find-certificate", "-a", "-Z", "-c", "MacOverseas QwenBridge Local CA", "/Library/Keychains/System.keychain"
+                ])
+                return output?.uppercased().contains(sha) == true
             }
         } else {
             status.running = false
@@ -3527,7 +3509,7 @@ enum ScenarioEvaluator {
                 instructions: (chinaTrackBlocked && qwenBridgeHealthy)
                     ? [
                         L("打开「系统设置 → Apple 智能与 Siri → 扩展 → 千问」，开启「使用千问」并完成登录", ja: "「システム設定 → Apple Intelligence と Siri → 拡張機能 → Qwen」で「Qwen を使用」をオンにしてサインインします", en: "Open System Settings → Apple Intelligence & Siri → Extensions → Qwen, turn on \"Use Qwen\" and sign in"),
-                        L("登录页支持「免手机号一键本地授权」或「官方千问手机号透传」；开启后 Siri 与写作工具自动调用你的模型", ja: "サインイン画面で「電話番号不要のローカル認証」または「公式 Qwen 透過ログイン」を選択可能；有効化後は設定モデルへ転送されます", en: "Choose Instant Local Sign-In (no CN phone needed) or Official Qwen passthrough on the sign-in sheet; Siri and Writing Tools then route to your model")
+                        L("在本机完成扩展授权，Siri 与写作工具将使用你选择的模型", ja: "ローカル認証後、Siri と作文ツールは選択したモデルを使います", en: "Authorize locally to use the selected model in Siri and Writing Tools")
                     ]
                     : [
                         L("打开「系统设置 → Apple 智能与 Siri → ChatGPT」，开启「使用 ChatGPT」", ja: "「システム設定 → Apple Intelligence と Siri → ChatGPT」を開き、「ChatGPT を使用」をオンにします", en: "Open System Settings → Apple Intelligence & Siri → ChatGPT and turn on \"Use ChatGPT\""),

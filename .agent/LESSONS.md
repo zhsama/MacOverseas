@@ -12,6 +12,20 @@
 
 ## 活跃观察条目（Watching）
 
+### P-001 · 桥接凭据须绑定服务商和完整目的地址
+- **category**: `security-keychain`
+- **status**: `watching`
+- **occurrences**: `["2026-12-20"]`（1/3）
+- **根因**：只按服务商缓存会让不同自定义地址共用密钥，独立绘图服务也可能沿用对话密钥。保存后续的证书授权和服务启动还可能单独失败。
+- **防线**：仅在显式保存时写入系统钥匙串，按服务商、地址和用途匹配。以本次保存且读回成功的凭据回执判断能否清理旧缓存，用临时文件验证旧回执和取消路径。
+
+### P-002 · 上游新增的流式绘图路径必须共用本地发送限制
+- **category**: `privacy`
+- **status**: `watching`
+- **occurrences**: `["2026-12-21"]`（1/3）
+- **根因**：上游 1.3.1 在输出前言后可直接处理绘图工具，原先只在普通回复入口校验的参考图限制无法覆盖新路径。
+- **防线**：在调用绘图服务前统一校验参数和目标，用离线测试同时覆盖普通回复与已输出文本的流式回复，确认拒绝时外发次数为零。
+
 ### L-001 · 图标生成禁止直接依赖 CoreGraphics 解析带滤镜 SVG
 - **category**: `build-assets`
 - **status**: `watching`
@@ -52,7 +66,7 @@
 - **status**: `watching`
 - **occurrences**: `["2026-12-18"]`（1/3）
 - **根因**：透明转发原始请求头时未先过滤 `Content-Length` / `Host` 及逐跳头即追加第二份 `Content-Length`，导致阿里 SLB 按 RFC 7230 §3.3.2 拒绝 OAuth `POST` 报 `HTTP 400`；此外上游网关 `302 Location: http://...` 会导向未监听的 80 端口，Cloudflare 瞬时 502 返回 RFC 7807 JSON / HTML 也会污染 Siri 卡片。
-- **防线**：所有透传必须经过 `QwenDirectPassthrough.buildUpstreamRequest` 与 `rewriteRedirectLocationToHTTPS`，上游 LLM 调用统一走带耗时预算的瞬时 5xx/断连 1 次重试与 RFC 7807 / HTML 解析器，并通过回环单测锁定回归。
+- **防线**：旧版透传逻辑已移除。未识别的请求、外部登录与重定向都在本机终止，网络失败只能在用户选择的目标内处理。
 
 ### L-007 · 新增提权/外连子系统或重构 UI 后须同轮同步三语 README 披露与清理废弃 UI 死代码
 - **category**: `docs-and-hygiene`

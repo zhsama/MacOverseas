@@ -118,7 +118,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 |---|---|---|---|
 | **Siri AI / Apple Intelligence** | **Apple シリコン限定（Intel 不可）** + **macOS 15.1+**（日本語 / 中国語は **15.4+**） | 中国本土版 `CH/A` は内蔵 `enableMacosAI` で `LL/A` 偽装 + 内蔵海外位置ロック + 海外 Apple Account + プロキシ TUN/PCC | 中国本土版のみ一部調整（海外版は不要） |
 | **Siri ChatGPT 拡張機能** | **Apple シリコン限定（Intel 不可）** + **macOS 15.2+** | Apple Intelligence 前提 + OpenAI 対応地域ノード（香港・中国本土を回避）+ プロセス TUN 経由 | 同上 |
-| **Siri で任意モデル** *(近日公開)* | **Apple シリコン限定** + **macOS 27.3+ 中国本土 Qwen トラック** | SIP 不要のローカルブリッジで macOS 27.3+ 中国版 Qwen 拡張を **Claude / DeepSeek / GPT / Gemini / 任意の OpenAI・Anthropic 互換モデル**へリアルタイム SSE 接続。**サインイン 2 モード対応**：中国の `+86` 電話番号不要の「ワンクリックローカル認証」と公式 Qwen 透過ログインの両方に対応（中国地域トラックが必要なため海外機能とのトレードオフあり・詳細は下の FAQ 参照） | **SIP 無効化不要** |
+| **Siri で任意モデル** *(近日公開)* | **Apple シリコン限定** + **macOS 27.3+ 中国本土 Qwen トラック** | SIP 不要のローカルブリッジで macOS 27.3+ 中国版 Qwen 拡張を **Claude / DeepSeek / GPT / Gemini / 任意の OpenAI・Anthropic 互換モデル**へリアルタイム SSE 接続。ローカル認証のみ。無効な機能と未対応のリクエストは端末内で拒否します（中国地域トラックが必要。詳細は FAQ 参照） | **SIP 無効化不要** |
 | **Apple News & News+** | macOS 13+ | 内蔵エンジンで米国位置＆地域へワンクリック切替（日本語/中国語 UI 維持）+ US/GB/CA/AU 出口検証 | **SIP 無効化不要** |
 | **海外版 Apple マップ & 3D** | macOS 13+ | 内蔵エンジンでサンフランシスコへ切替し海外サーバー・3D 建築・Look Around・海外乗換を有効化（高徳ロゴ除去） | **SIP 無効化不要** |
 | **Spotlight 検索 & 海外天気** | macOS 13+ | システム地域と `countryd` を海外へ切替 + `*.smoot.apple.com` を海外プロキシ経由 | **SIP 無効化不要** |
@@ -156,7 +156,9 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 <summary>クリックして展開：よくあるトラブル・技術解説（中国電話番号なしでの Qwen 認証 / 海外版 ChatGPT 直接置換の技術課題とコントリビューター募集 / Apple News の Feed Unavailable / ChatGPT サインイン失敗 / 日本版 Mac の安全性と常駐 / 「詳細…」が表示されない / 旧ロック uchg 解除失敗 / 外付け起動ディスク / シリアル・保証 / タイムゾーン / OS 更新）</summary>
 
 - **中国の `+86` 電話番号がなくても「Siri で任意モデル」を使えますか？海外版 Mac での暫定手順は？**  
-  - **2 モード対応サインイン**：SIP 不要の Qwen ブリッジ起動中にシステム設定で「Qwen にサインイン」を押すと、ローカル選択画面が表示されます。**中国の電話番号がない方（海外ユーザー含む）**は **「電話番号不要・ワンクリックローカル認証」** を選ぶだけでローカル完結（Alibaba への送信ゼロ）で認証完了します。**中国の電話番号をお持ちの方**は下の **「公式 Qwen でサインイン」** から従来の透過ログインも利用できます。
+  - 拡張機能名は Qwen のままです。認証、アカウント表示、生成画像の取得は端末内で処理します。公式ログイン、外部トークン、外部画像取得は拒否します。公式ログインを使う場合はブリッジを停止してください。この制御はブリッジが受け取ったリクエストに限られます。
+  - 更新前に各サービスのキーを確認し、再入力して保存してください。旧設定から自動で取り込みません。システムキーチェーンへの保存と読み戻しの確認後に旧設定と現在のユーザーの旧キーキャッシュ全体を削除します。管理者認証を取り消した場合は保存しません。その後の起動に失敗しても保存済みの場合があります。更新に失敗した場合は既存のローカル転送が残るため、再試行または削除してください。
+  - 保存すると現在の設定を置き換えてサービスを再起動し、会話と画像の履歴を消去します。起動時はシステムキーチェーンから読み込みます。同じ Mac の別ユーザーやプロセスもローカルポート経由で API を使用できる可能性があります。信頼できない共有 Mac では有効化しないでください。
   - **海外版 Mac（`J/A`・`LL/A` 等）での SIP 不要な暫定手順（macOS 27.3+）**：macOS 27.3 の `OSEligibility`（`ChinaPolicy`）仕様上、`countryd` を `CN` にロックし「メディアと購入」の請求地域を `CN`（またはサインアウト状態）にして再起動すると Qwen トラックへ移行でき（英語システム `en-US` 等は公式ホワイトリスト対応）、上記の電話番号不要ローカル認証で任意モデルを利用可能です。**注意点**：中国トラック滞在中は Apple News・海外版マップ・純正 ChatGPT が利用できなくなり、海外 App Store へ再ログインすると海外トラックへ戻ります。
 - **なぜ海外版 Mac の純正 ChatGPT 拡張を SIP 無効化なしで直接 Claude / DeepSeek に置き換えられないのですか？（「SIP＋AMFI 両無効化」研究メモ＆開発者募集）**  
   - **技術的原因**：macOS 27.3 の `Anvil.framework` と Apple 署名済み `NSPConfiguration` を読み取り専用で解析した結果、中国版 Qwen（`prod-yabuli.qianwen.com`）は `set_usesNWLoader(false)` の通常 HTTPS 通信であるため SIP 不要でブリッジ可能ですが、海外版 ChatGPT 拡張は `set_usesNWLoader(true)` を強制し、`api.chatgpt.com` / `auth.openai.com` / `api.openai.com` を **Cloudflare の OHTTP エンドツーエンド暗号化ゲートウェイ（`oai-gateway.cloudflare.com`）** へ固定ルーティングしています。通信がプロセスを出る前に HPKE 暗号化されて `apple-relay` 経由となるため、`/etc/hosts` やローカル CA では傍受できず、`Anvil` 内部の `Overrides` も `isInternalInstall`（Apple 社内ビルド専用）でロックされています。
@@ -196,7 +198,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 - **通常の起動とすべての診断**：完全な読み取り専用であり、**管理者パスワードは不要**です。
 - **ユーザーが明示的にボタンを押して承認したときのみ**、システムのパスワードダイアログが表示されます：
   - **海外位置の適用 / ワンクリック復元**：`/var/db/locationd` の位置設定と `/private/var/db/com.apple.countryd/countryCodeCache.plist` を変更します（初回変更前に `/var/db/mac-location-preferences-probe/` へ自動バックアップされます。手動削除しないでください）。
-  - **Siri で任意モデル（macOS 27.3+ Qwen ブリッジ・明示的に有効化した場合のみ）**：SHA-256 検証済みの `/Library/Application Support/MacOverseas/QwenBridge/`、`/Library/LaunchDaemons/com.chuupiaye.macoverseas.qwenbridge.plist`、システムキーチェーンの端末固有 CA（`nameConstraints = critical` で **Qwen 3 ドメインのみに厳格限定**し、リーフ証明書発行後に `ca.key` を即時破棄）、および `/etc/hosts` 内の専用 `# MacOverseas-QwenBridge-BEGIN/END` ブロックを配置／削除します。API キーはユーザー専用の `0600` キャッシュ `~/Library/Application Support/MacOverseas/qwenbridge-client.json` に保存され、アンインストール時に完全削除されます（**SIP 無効化不要**）。
+  - **Siri で任意モデル（macOS 27.3+ Qwen ブリッジ・明示的に有効化した場合のみ）**：SHA-256 検証済みの `/Library/Application Support/MacOverseas/QwenBridge/`、`/Library/LaunchDaemons/com.chuupiaye.macoverseas.qwenbridge.plist`、システムキーチェーンの端末固有 CA（`nameConstraints = critical` で **Qwen 3 ドメインのみに厳格限定**し、リーフ証明書発行後に `ca.key` を即時破棄）、および `/etc/hosts` 内の専用 `# MacOverseas-QwenBridge-BEGIN/END` ブロックを配置／削除します。ループバックにバインドしてから `nobody` に権限を落とし、リクエストを受け付けます。明示的な保存時のみ一時的なローカルソケットを通してシステムキーチェーンに登録し、アンインストール時に削除します。
   - **地域コード解除の導入 / 更新 / アンインストール**：`/Library/Extensions/RegionSpoof.kext`、`/Library/Application Support/MacOverseas/region-kext-load.sh`、`/Library/LaunchDaemons/com.local.regionkext.plist` を配置または削除します。
   - **旧 Apple CDN 一時 hosts の復元**：`/etc/hosts` に残っている旧バージョン由来のマーク付き行のみを削除します（v1.1.0 以降は `/etc/hosts` へ新規書き込みしません）。
 
@@ -210,7 +212,8 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 
 - 本アプリは分析 SDK や広告 SDK を一切含まず、個人情報を収集・送信しません。
 - 診断時には以下の公開エンドポイントへ必要な読み取り専用リクエストのみを送信します：`api.github.com` / `github.com`（到達性・Star 数確認）、Apple 公開プローブ（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`chatgpt.com/cdn-cgi/trace`、および清浄度評価用の `my.ippure.com`（到達不可時は `ipinfo.io` へ自動フォールバック）。
-- ユーザーが **「Siri で任意モデル（Qwen ブリッジ）」** を明示的に設定・有効化した場合のみ、ローカルデーモンと設定モーダルが指定の LLM API エンドポイント（OpenAI / Anthropic / Gemini / xAI / DeepSeek またはカスタム URL）へモデル一覧取得・接続テスト・会話転送を行い、公式 Qwen `+86` 透過サインイン時のみシステム DNS または公開 DNS（`223.5.5.5` / `119.29.29.29` / `1.1.1.1`）で `/etc/hosts` を回避します（「電話番号不要のローカル認証」では認証データをアリババ側へ一切送信しません）。API キーは端末内 `0600` でのみ保存され、診断レポートやログへは一切出力されません。
+- モデルの更新と接続テストには入力したキーだけを使い、保存しません。会話、作文、画像認識の送信先は選択したサービスに限定します。OpenAI では `https://api.openai.com/v1` と `store: false` を使用し、[OpenAI のデータ保持規則](https://developers.openai.com/api/docs/guides/your-data) が適用されます。リダイレクト、未対応の要求、無効な機能は拒否し、Qwen には転送しません。
+- 別の画像サービスを指定する場合は専用のキーが必要です。そのサービスに画像用プロンプトを送信します。参照画像は会話と同じサービスに限定し、応答の URL から画像をダウンロードしません。
 - グローバル IP の完全な値はメモリ上で出口比較した直後に `a.b.*.*` へマスクして破棄され、画面表示・診断レポート・AI プロンプトのいずれにも実 IP・正確な緯度経度・パスワード・API キー・購読 URL は含まれません（出口が `CN` またはプロキシなしのローカル直結回線の場合は都市・ISP・ASN も自動的に非表示にします）。
 - 「AI におまかせ」利用時は、匿名化済みプロンプトを本ユーザーのみ読み取り可能な `~/Library/Caches/MacOverseas/ai-handoff-latest.md`（権限 `0600`）へ保存します。Web 版 AI（ChatGPT / Claude / Grok / Perplexity 等）を明示的にクリックした場合のみ、匿名化済みプロンプトが URL パラメータ経由で渡されます。
 

@@ -70,8 +70,28 @@ struct QwenUpstreamError: LocalizedError {
     }
 }
 
+private class QwenNoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 enum QwenBridgeLLMClient {
     static let userAgent = "MacOverseas-QwenBridge/1.0"
+
+    // Never echo upstream bodies. They may contain a truncated or transformed API key.
+    static func publicError(_ error: Error) -> String {
+        guard let status = (error as? QwenUpstreamError)?.statusCode else {
+            return "请求未完成，请检查连接、模型和接口设置。"
+        }
+        switch status {
+        case 401, 403: return "服务拒绝授权（HTTP \(status)），请检查 API Key 和访问权限。"
+        case 429: return "请求受限（HTTP 429），请检查额度或稍后重试。"
+        case 300..<400: return "已阻止服务重定向（HTTP \(status)）。"
+        default: return "模型服务未能完成请求（HTTP \(status)）。"
+        }
+    }
 
     private static let poolLock = NSLock()
     private static var pooledEntry: (proxySig: String, session: URLSession)?
@@ -103,20 +123,22 @@ enum QwenBridgeLLMClient {
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.urlCache = nil
         cfg.httpCookieStorage = nil
+        cfg.urlCredentialStorage = nil
         if let proxies { cfg.connectionProxyDictionary = proxies }
-        let fresh = URLSession(configuration: cfg)
+        let fresh = URLSession(configuration: cfg, delegate: QwenNoRedirectDelegate(), delegateQueue: nil)
         pooledEntry = (sig, fresh)
         old?.finishTasksAndInvalidate()
         return fresh
     }
 
-    static func makeSession(timeout: TimeInterval, delegate: URLSessionDelegate? = nil) -> URLSession {
+    private static func makeSession(timeout: TimeInterval, delegate: QwenNoRedirectDelegate) -> URLSession {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = timeout
         cfg.timeoutIntervalForResource = timeout
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.urlCache = nil
         cfg.httpCookieStorage = nil
+        cfg.urlCredentialStorage = nil
         let (proxies, _) = currentSystemProxies()
         if let proxies { cfg.connectionProxyDictionary = proxies }
         return URLSession(configuration: cfg, delegate: delegate, delegateQueue: nil)
@@ -134,8 +156,8 @@ enum QwenBridgeLLMClient {
         stream: Bool = false
     ) throws -> URLRequest {
         let baseURL = config.normalizedBaseURL()
-        guard !baseURL.isEmpty else {
-            throw QwenUpstreamError(statusCode: nil, message: "接口地址无效，请检查服务商地址配置。")
+        guard !baseURL.isEmpty, QwenBridgeConfig.validKey(config.apiKey) else {
+            throw QwenUpstreamError(statusCode: nil, message: "请检查服务商地址和 API Key。")
         }
         let model = config.effectiveModel
         guard !model.isEmpty else {
@@ -197,12 +219,14 @@ enum QwenBridgeLLMClient {
             if !tools.isEmpty { body["tools"] = tools }
 
         case .gemini:
-            let cleanRoot = baseURL.replacingOccurrences(of: #"/openai$"#, with: "", options: .regularExpression)
             let cleanModel = model.replacingOccurrences(of: #"^models/"#, with: "", options: .regularExpression)
-            let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
+            guard !cleanModel.isEmpty, !cleanModel.contains("/"), !cleanModel.contains("%") else {
+                throw QwenUpstreamError(statusCode: nil, message: "模型名称无效。")
+            }
+            let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))) ?? ""
             urlStr = stream
-                ? "\(cleanRoot)/models/\(encodedModel):streamGenerateContent?alt=sse"
-                : "\(cleanRoot)/models/\(encodedModel):generateContent"
+                ? "\(baseURL)/models/\(encodedModel):streamGenerateContent?alt=sse"
+                : "\(baseURL)/models/\(encodedModel):generateContent"
             if !apiKey.isEmpty {
                 headers["x-goog-api-key"] = apiKey
             }
@@ -311,6 +335,7 @@ enum QwenBridgeLLMClient {
                 "stream": stream,
             ]
             if let maxTokens { body["max_tokens"] = maxTokens }
+            if config.provider == .openai { body["store"] = false }
             if config.provider == .deepseek {
                 body["thinking"] = ["type": "disabled"]
             }
@@ -548,6 +573,7 @@ enum QwenBridgeLLMClient {
         maxTokens: Int? = nil,
         retryDelay: TimeInterval = 0.8
     ) throws -> QwenLLMReply {
+        guard getuid() != 0, geteuid() != 0 else { throw QwenCredentialError.identity }
         let nowNote = formattedCurrentTimeNote()
         let fullSystem = systemPrompt + "\n\n" + nowNote
 
@@ -644,7 +670,7 @@ enum QwenBridgeLLMClient {
         }
     }
 
-    private final class StreamingSSEDelegate: NSObject, URLSessionDataDelegate {
+    private final class StreamingSSEDelegate: QwenNoRedirectDelegate, URLSessionDataDelegate {
         let onTextDelta: (String) -> Void
         let sem = DispatchSemaphore(value: 0)
 
@@ -936,6 +962,7 @@ enum QwenBridgeLLMClient {
         retryDelay: TimeInterval = 0.8,
         onTextDelta: @escaping (String) -> Void
     ) throws -> QwenLLMReply {
+        guard getuid() != 0, geteuid() != 0 else { throw QwenCredentialError.identity }
         let nowNote = formattedCurrentTimeNote()
         let fullSystem = systemPrompt + "\n\n" + nowNote
 
@@ -1020,10 +1047,12 @@ enum QwenBridgeLLMClient {
         let body: [String: Any]
 
         if target.isGemini {
-            let cleanRoot = target.baseURL.replacingOccurrences(of: #"/openai$"#, with: "", options: .regularExpression)
             let cleanModel = target.model.replacingOccurrences(of: #"^models/"#, with: "", options: .regularExpression)
-            let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanModel
-            urlStr = "\(cleanRoot)/models/\(encodedModel):generateContent"
+            guard !cleanModel.isEmpty, !cleanModel.contains("/"), !cleanModel.contains("%") else {
+                throw QwenUpstreamError(statusCode: nil, message: "模型名称无效。")
+            }
+            let encodedModel = cleanModel.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_."))) ?? ""
+            urlStr = "\(target.baseURL)/models/\(encodedModel):generateContent"
             if !target.apiKey.isEmpty { headers["x-goog-api-key"] = target.apiKey }
             var parts: [[String: Any]] = referenceImages.map { ["inlineData": ["mimeType": $0.mime, "data": $0.base64]] }
             parts.append(["text": prompt])
@@ -1106,7 +1135,7 @@ enum QwenBridgeLLMClient {
         prompt: String,
         referenceImages: [(mime: String, base64: String)]
     ) throws -> Data {
-        guard let target = config.resolvedImageTarget() else {
+        guard let target = config.resolvedImageTarget(), referenceImages.isEmpty || config.imagesUseChatDestination else {
             throw QwenUpstreamError(statusCode: nil, message: "未配置绘图模型，请在设置中开启并填写绘图模型。")
         }
         let req = try buildImageRequest(target: target, prompt: prompt, referenceImages: referenceImages)
@@ -1119,16 +1148,8 @@ enum QwenBridgeLLMClient {
             }
             return imgData
         }
-        if let urlStr = parsed.url, let url = URL(string: urlStr) {
-            var dlReq = URLRequest(url: url)
-            dlReq.httpMethod = "GET"
-            dlReq.setValue("image/*", forHTTPHeaderField: "Accept")
-            dlReq.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-            let (dlStatus, dlData) = try executeWithRetry(request: dlReq, timeout: max(15, config.effectiveTimeout / 2))
-            guard (200..<300).contains(dlStatus), !dlData.isEmpty else {
-                throw QwenUpstreamError(statusCode: dlStatus, message: "下载生成图片失败（HTTP \(dlStatus)）")
-            }
-            return dlData
+        if parsed.url != nil {
+            throw QwenUpstreamError(statusCode: nil, message: "仅接收服务商直接返回的图片，已阻止外部下载。")
         }
         throw QwenUpstreamError(statusCode: nil, message: "绘图结果为空")
     }
@@ -1137,8 +1158,8 @@ enum QwenBridgeLLMClient {
 
     static func buildModelsRequest(config: QwenBridgeConfig) throws -> URLRequest {
         let baseURL = config.normalizedBaseURL()
-        guard !baseURL.isEmpty else {
-            throw QwenUpstreamError(statusCode: nil, message: "接口地址无效，请检查服务商地址配置。")
+        guard !baseURL.isEmpty, QwenBridgeConfig.validKey(config.apiKey) else {
+            throw QwenUpstreamError(statusCode: nil, message: "请检查服务商地址和 API Key。")
         }
         let apiKey = config.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         var headers: [String: String] = [
@@ -1148,8 +1169,7 @@ enum QwenBridgeLLMClient {
         let urlStr: String
         switch config.apiFormat {
         case .gemini:
-            let cleanRoot = baseURL.replacingOccurrences(of: #"/openai$"#, with: "", options: .regularExpression)
-            urlStr = appendPath(cleanRoot, "/models")
+            urlStr = appendPath(baseURL, "/models")
             if !apiKey.isEmpty { headers["x-goog-api-key"] = apiKey }
         case .anthropic:
             urlStr = appendPath(baseURL, "/models")
@@ -1266,13 +1286,16 @@ enum QwenBridgeLLMClient {
             let req = try buildModelsRequest(config: config)
             let (status, data) = try executeWithRetry(request: req, timeout: 12)
             let result = try parseModelsResponse(statusCode: status, data: data, apiFormat: config.apiFormat)
+            guard !(result.chatModels + result.imageModels).contains(where: { $0.contains(config.apiKey) }) else {
+                return (false, [], [], "模型列表包含敏感信息，已拒绝显示。")
+            }
             let total = result.chatModels.count + result.imageModels.count
             if total == 0 {
                 return (false, [], [], "该接口未返回可用模型列表，可手动输入模型名。")
             }
             return (true, result.chatModels, result.imageModels, "已检测到 \(result.chatModels.count) 个对话模型" + (result.imageModels.isEmpty ? "" : "、\(result.imageModels.count) 个绘图模型"))
         } catch {
-            return (false, [], [], error.localizedDescription)
+            return (false, [], [], publicError(error))
         }
     }
 
@@ -1293,9 +1316,9 @@ enum QwenBridgeLLMClient {
             if preview.isEmpty {
                 return (false, "接口返回 HTTP 200 但未解析到模型回复，请检查协议格式（Responses / Chat）或接口地址。")
             }
-            return (true, "\(config.provider.shortLabel) · \(config.effectiveModel) 连通成功（回复：\(preview)）")
+            return (true, "\(config.provider.shortLabel) · \(config.effectiveModel) 连通成功")
         } catch {
-            return (false, error.localizedDescription)
+            return (false, publicError(error))
         }
     }
 
@@ -1330,6 +1353,7 @@ enum QwenBridgeLLMClient {
     }
 
     private static func executeWithRetry(request: URLRequest, timeout: TimeInterval, retryDelay: TimeInterval = 0.8) throws -> (Int, Data) {
+        guard getuid() != 0, geteuid() != 0 else { throw QwenCredentialError.identity }
         let session = pooledSession()
         var timedRequest = request
         timedRequest.timeoutInterval = timeout

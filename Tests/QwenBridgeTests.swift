@@ -142,6 +142,204 @@ func runLiveTLSRequest(
 @main
 enum QwenBridgeTestRunner {
     static func main() throws {
+qTest("Privacy: unsupported, disabled, malformed and unconfigured requests stay local") {
+    let valid = #"{"input":[{"type":"message","message":{"role":"user","content":"fixture"}}]}"#
+    let mixed = #"{"input":[{"type":"message","message":{"role":"user","content":[{"type":"text","text":"fixture"},{"type":"file","text":"unsupported"}]}}]}"#
+    var config = QwenBridgeConfig.defaultConfig
+    config.apiKey = "test-only"
+    var outbound = 0
+    func makeHandler(_ config: QwenBridgeConfig) -> QwenBridgeOrchestrator {
+        QwenBridgeOrchestrator(config: config, chatExecutor: { _, _, _, _, _ in
+            outbound += 1
+            throw URLError(.cancelled)
+        }, streamingChatExecutor: { _, _, _, _, _, _ in
+            outbound += 1
+            throw URLError(.cannotConnectToHost)
+        }, imageExecutor: { _, _, _ in
+            outbound += 1
+            return Data()
+        })
+    }
+    var handler = makeHandler(config)
+    var failures = [String]()
+    func reject(_ ua: String, _ body: String, path: String = "/v1/sessions/responses",
+                host: String = QwenBridgeConstants.siriHost, method: String = "POST") {
+        let request = QwenHTTPRequest(method: method, path: path, headers: ["host": host, "user-agent": ua], body: Data(body.utf8))
+        var stream = Data()
+        handler.handleStreaming(request) { stream.append($0) }
+        for response in [stream, handler.handle(request)] {
+            let wire = String(decoding: response, as: UTF8.self)
+            if !wire.hasPrefix("HTTP/1.1 4") || !wire.contains("本机") { failures.append(ua) }
+        }
+    }
+    for ua in ["Siri/27.3", "WritingTools/27.3", "VisualIntelligence/27.3"] {
+        reject(ua, "{")
+        reject(ua, mixed)
+        var disabled = config
+        disabled.enableChat = !ua.hasPrefix("Siri")
+        disabled.enableCompose = !ua.hasPrefix("WritingTools")
+        disabled.enableVision = !ua.hasPrefix("VisualIntelligence")
+        handler = makeHandler(disabled)
+        reject(ua, valid)
+        handler = makeHandler(.defaultConfig)
+        reject(ua, valid)
+        handler = makeHandler(config)
+    }
+    reject("Unknown/1", valid)
+    reject("Siri", #"{"configuration":{"response_configuration_group_id":"unknown"},"input":[{"type":"message","message":{"role":"user","content":"fixture"}}]}"#)
+    reject("Siri", valid, path: "/v1/sessions/a/b/responses")
+    reject("Siri", valid, path: "/unrecognized")
+    reject("Siri", "", path: "/remote.png", host: QwenBridgeConstants.imageHost, method: "GET")
+    reject("Unknown", valid, path: "/unrecognized", host: QwenBridgeConstants.oauthHost)
+    qExpect(failures.isEmpty && outbound == 0,
+            "invalid local replies=\(failures.count), model calls=\(outbound)")
+    let request = QwenHTTPRequest(method: "POST", path: "/v1/sessions/responses",
+                                  headers: ["host": QwenBridgeConstants.siriHost], body: Data(valid.utf8))
+    var streamError = Data()
+    handler.handleStreaming(request) { streamError.append($0) }
+    let batchError = handler.handle(request)
+    qExpect(outbound == 2 && [streamError, batchError].allSatisfy { String(decoding: $0, as: UTF8.self).contains("大模型调用失败") },
+            "network failure and cancellation must terminate at the chosen provider")
+    config.imageMode = .gemini
+    config.imageAPIKey = "independent"
+    let incomplete = QwenLLMReply(text: "", toolCalls: [QwenToolCall(name: "generate_image", arguments: [:])], citations: [])
+    let tool = QwenBridgeOrchestrator(config: config, chatExecutor: { _, _, _, _, _ in incomplete },
+        streamingChatExecutor: { _, _, _, _, _, _ in incomplete }, imageExecutor: { _, _, _ in
+            outbound += 1
+            return samplePNG1x1
+        })
+    var streamed = Data()
+    tool.handleStreaming(request) { streamed.append($0) }
+    let replies = [streamed, tool.handle(request)]
+    qExpect(outbound == 2 && replies.allSatisfy { String(decoding: $0, as: UTF8.self).contains("绘图参数不完整") },
+            "malformed drawing calls must never pass the raw user prompt to an image service")
+}
+
+qTest("Privacy: exact destination, verified saves, restart, denial, deletion and legacy input") {
+    var bytes: Data?
+    var accessError: OSStatus?
+    var writes = 0
+    let store = QwenBridgeKeychain(read: {
+        if let accessError { throw QwenCredentialError.unavailable(accessError) }
+        return bytes
+    }, write: {
+        if let accessError { throw QwenCredentialError.unavailable(accessError) }
+        bytes = $0
+        writes += 1
+    }, delete: { bytes = nil })
+    var config = QwenBridgeConfig.defaultConfig
+    config.provider = .custom
+    config.baseURL = "https://EXAMPLE.invalid:443/Team/"
+    config.apiKey = UUID().uuidString
+    config.imageMode = .gemini
+    qExpect(config.resolvedImageTarget() == nil, "never use a chat key at another provider")
+    qExpect((try? store.save(QwenBridgeProfile(config))) == nil && writes == 0, "missing image key refuses save")
+    config.imageAPIKey = UUID().uuidString
+    let saved = try store.save(QwenBridgeProfile(config))
+    qExpect(saved.resolvedImageTarget()?.apiKey == config.imageAPIKey && saved.normalizedBaseURL() == "https://example.invalid/Team",
+            "image authorization and normalized chat slot")
+    let restarted = try store.load()
+    qExpect(restarted == saved && writes == 1, "a restart must not rewrite the key")
+    var draft = config
+    draft.apiKey = ""
+    draft.imageAPIKey = ""
+    draft.baseURL = "https://example.invalid/Team"
+    let same = try store.save(QwenBridgeProfile(draft))
+    qExpect(same == saved, "matching provider and destination can retain the credential")
+    for url in ["https://example.invalid/team", "https://other.invalid/Team", "https://example.invalid:444/Team",
+                "https://user@example.invalid", "https://example.invalid?a=b", "http://example.invalid/v1",
+                "https://example.invalid/#secret", "https://example.invalid/a/../Team"] {
+        draft.baseURL = url
+        qExpect((try? store.save(QwenBridgeProfile(draft))) == nil, "another endpoint must never inherit a credential")
+    }
+    draft.baseURL = "https://example.invalid"
+    draft.apiFormat = .gemini
+    var receipt = draft.toPublicSummary(running: true, pid: 321, hostsActive: true, certTrusted: true, hasAPIKey: true)
+    receipt.lastSaveID = UUID()
+    qExpect(receipt.canRetainChatKey(for: draft), "identical normalized Gemini root may retain key")
+    draft.apiFormat = .openaiChat
+    qExpect(!receipt.canRetainChatKey(for: draft), "implicit /v1 must require key re-entry before service restart")
+    draft.baseURL = config.baseURL
+    draft.imageMode = .grok
+    qExpect((try? store.save(QwenBridgeProfile(draft))) == nil, "another image provider must not inherit a credential")
+    draft = .defaultConfig
+    draft.apiKey = UUID().uuidString
+    let updated = try store.save(QwenBridgeProfile(draft))
+    qExpect(updated == draft && writes == 3, "explicit key rotation")
+    draft.provider = .custom
+    draft.apiKey = ""
+    qExpect((try? store.save(QwenBridgeProfile(draft))) == nil, "even same URL cannot bridge different providers")
+    for status in [errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled] {
+        accessError = status
+        qExpect((try? store.load()) == nil && (try? store.save(QwenBridgeProfile(config))) == nil, "fail closed on denial or lock")
+    }
+    accessError = nil
+    let stale = QwenBridgeKeychain(read: { bytes }, write: { _ in }, delete: {})
+    qExpect((try? stale.save(QwenBridgeProfile(config))) == nil, "a write without a matching read-back is not success")
+    try store.delete()
+    qExpect((try? store.load()) == nil && writes == 3, "deleted or missing keys stop service")
+    config.systemPrompt = UUID().uuidString
+    let json = try JSONEncoder().encode(config)
+    let status = try JSONEncoder().encode(config.toPublicSummary(running: false, pid: nil, hostsActive: true, certTrusted: false))
+    qExpect(status.range(of: Data(config.systemPrompt.utf8)) == nil, "public status must not disclose a private prompt")
+    let error = QwenUpstreamError(statusCode: 403, message: config.apiKey + " " + config.imageAPIKey)
+    for key in [config.apiKey, config.imageAPIKey] {
+        qExpect([json, status].allSatisfy { $0.range(of: Data(key.utf8)) == nil } && !QwenBridgeLLMClient.publicError(error).contains(key),
+                "neither credential may be serialized into settings, status or errors")
+    }
+    var legacy = try JSONSerialization.jsonObject(with: json) as! [String: Any]
+    legacy["apiKey"] = config.apiKey
+    legacy["imageAPIKey"] = config.imageAPIKey
+    let decoded = try JSONDecoder().decode(QwenBridgeConfig.self, from: JSONSerialization.data(withJSONObject: legacy))
+    qExpect(!decoded.canSendChat && decoded.resolvedImageTarget() == nil, "old plaintext must never be silently reactivated")
+}
+
+qTest("Privacy: local submission verifies peers, cleans up on cancellation, and cannot reuse its socket") {
+    var cfg = QwenBridgeConfig.defaultConfig
+    cfg.apiKey = UUID().uuidString
+    var offered: UUID?
+    let result = try QwenBridgeTransfer.offer(cfg, receiver: getuid()) { id in
+        offered = id
+        return try QwenBridgeTransfer.receive(id: id, owner: getuid()).resolved()
+    }
+    qExpect(result == cfg, "authorized in-memory round trip")
+    qExpect((try? QwenBridgeTransfer.receive(id: offered!, owner: getuid())) == nil, "transfer must be single-use")
+    let denied = try QwenBridgeTransfer.offer(cfg, receiver: getuid() + 1) { id in
+        try? QwenBridgeTransfer.receive(id: id, owner: getuid())
+    }
+    qExpect(denied == nil, "untrusted peer must receive no data")
+    _ = try QwenBridgeTransfer.offer(cfg) { id in offered = id }
+    qExpect((try? QwenBridgeTransfer.receive(id: offered!, owner: getuid())) == nil, "cancel must close the socket")
+    qExpect(QwenBridgeRuntime.runningPID(processes: "321\n", ready: "321") == 321, "matching worker and ready PID")
+    qExpect(QwenBridgeRuntime.runningPID(processes: "321", ready: nil) == nil &&
+            QwenBridgeRuntime.runningPID(processes: "", ready: "321") == nil &&
+            QwenBridgeRuntime.runningPID(processes: "322", ready: "321") == nil,
+            "starting, stopped, and restarting services must not appear healthy")
+}
+
+qTest("Privacy: image tool cannot transfer reference images to another provider") {
+    var config = QwenBridgeConfig.defaultConfig
+    config.apiKey = UUID().uuidString
+    config.imageMode = .gemini
+    config.imageAPIKey = UUID().uuidString
+    var imagesSent = 0
+    let reply = QwenLLMReply(text: "", toolCalls: [
+        QwenToolCall(name: "generate_image", arguments: ["prompt": "draw", "caption": "picture", "use_input_images": true])
+    ], citations: [])
+    let bridge = QwenBridgeOrchestrator(config: config, chatExecutor: { _, _, _, _, _ in reply },
+        streamingChatExecutor: { _, _, _, _, _, onDelta in
+            onDelta("开始绘图")
+            return reply
+        }, imageExecutor: { _, _, _ in imagesSent += 1; return samplePNG1x1 })
+    let body = #"{"input":[{"type":"message","message":{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/png;base64,\#(samplePNG1x1.base64EncodedString())"}}]}}]}"#
+    let request = QwenHTTPRequest(method: "POST", path: "/v1/sessions/responses", headers: ["host": QwenBridgeConstants.siriHost], body: Data(body.utf8))
+    var stream = Data()
+    bridge.handleStreaming(request) { stream.append($0) }
+    let replies = [bridge.handle(request), stream].map { String(decoding: $0, as: UTF8.self) }
+    qExpect(replies.allSatisfy { $0.contains("参考图") && $0.contains("session.response.done") } && imagesSent == 0,
+            "batch and streamed tool calls must refuse cross-provider references before sending")
+}
+
         // MARK: - 1. Cryptographically Name-Constrained Per-Machine CA & Shred Verification
 
         let tmpCertDir = FileManager.default.temporaryDirectory
@@ -264,7 +462,10 @@ qTest("2. QwenBridgeHostsBlock apply/idempotency/remove preserves unrelated host
     1.2.3.4 updates-http.cdn-apple.com # macoverseas-apple-cdn-speedup
     """
     qExpect(!QwenBridgeHostsBlock.containsBlock(in: original), "original has no block")
-    let applied = QwenBridgeHostsBlock.applyBlock(to: original)
+    let broken = original + "\n" + QwenBridgeConstants.hostsBeginMarker + "\n127.0.0.1 unrelated"
+    qExpect((try? QwenBridgeHostsBlock.applyBlock(to: broken)) == nil &&
+            (try? QwenBridgeHostsBlock.removeBlock(from: broken)) == nil, "incomplete markers must leave hosts untouched")
+    let applied = try QwenBridgeHostsBlock.applyBlock(to: original)
     qExpect(QwenBridgeHostsBlock.containsBlock(in: applied), "applied must contain marker block")
     for host in QwenBridgeConstants.allowedHosts {
         qExpect(applied.contains("127.0.0.1 \(host)"), "must map IPv4 for \(host)")
@@ -272,10 +473,10 @@ qTest("2. QwenBridgeHostsBlock apply/idempotency/remove preserves unrelated host
     }
     qExpect(applied.contains("# macoverseas-apple-cdn-speedup"), "must preserve unrelated CDN entry")
 
-    let reapplied = QwenBridgeHostsBlock.applyBlock(to: applied)
+    let reapplied = try QwenBridgeHostsBlock.applyBlock(to: applied)
     qExpect(reapplied == applied, "applyBlock must be strictly idempotent")
 
-    let removed = QwenBridgeHostsBlock.removeBlock(from: reapplied)
+    let removed = try QwenBridgeHostsBlock.removeBlock(from: reapplied)
     qExpect(!QwenBridgeHostsBlock.containsBlock(in: removed), "removed must strip marker block")
     qExpect(!removed.contains("prod-yabuli.qianwen.com"), "removed must strip Qwen hosts")
     qExpect(removed.contains("127.0.0.1 localhost") && removed.contains("# macoverseas-apple-cdn-speedup"), "removed must preserve original entries")
@@ -311,6 +512,7 @@ qTest("3. QwenProtocol cleans speech, unwraps JSON replies, strips <think>, spli
 
     let imgInfo = QwenImageStore.inspectImage(samplePNG1x1)
     qExpect(imgInfo?.mime == "image/png" && imgInfo?.ext == "png" && imgInfo?.width == 1 && imgInfo?.height == 1, "PNG 1x1 inspection")
+    qExpect(QwenImageStore.inspectImage(samplePNG1x1.prefix(12)) == nil, "a header alone is not a valid attachment")
     qExpect(QwenImageStore.inspectImage(Data("not-an-image-at-all".utf8)) == nil, "reject non-image bytes")
 
     // Session store trims leading assistant message & preserves user-led history
@@ -338,6 +540,8 @@ qTest("4. QwenBridgeLLMClient builds & parses all 4 wire formats (Responses, Cha
     let respReq = try QwenBridgeLLMClient.buildChatRequest(config: cfg, systemPrompt: "sys", messages: msgs, includeImageTool: true, includeWebSearch: true)
     qExpect(respReq.url?.absoluteString == "https://api.openai.com/v1/responses", "OpenAI Responses URL")
     qExpect(respReq.value(forHTTPHeaderField: "Authorization") == "Bearer sk-test-openai", "OpenAI Bearer header")
+    let requestBody = try JSONSerialization.jsonObject(with: respReq.httpBody!) as? [String: Any]
+    qExpect(requestBody?["store"] as? Bool == false, "Responses must explicitly disable storage")
     let respParsed = try QwenBridgeLLMClient.parseChatResponse(
         statusCode: 200,
         data: Data(#"{"output":[{"type":"function_call","name":"generate_image","arguments":"{\"prompt\":\"a cute cat\",\"caption\":\"给你画好了\"}"},{"type":"message","content":[{"type":"output_text","text":"好的","annotations":[{"type":"url_citation","url":"https://openai.com","title":"OpenAI"}]}]}]}"#.utf8)
@@ -472,9 +676,9 @@ qTest("4. QwenBridgeLLMClient builds & parses all 4 wire formats (Responses, Cha
     qExpect(gemModelsParsed.chatModels == ["gemini-3.5-flash-lite"] && gemModelsParsed.imageModels == ["gemini-3.1-flash-image"], "Gemini models parser must strip models/ prefix and filter generateContent")
 }
 
-// MARK: - 5. Live Loopback TLS End-to-End Server Test (Chat, Follow-Up, Compose, Vision, Image Hosting, Account, Passthrough)
+// MARK: - 5. Live Loopback TLS End-to-End Server Test (Chat, Follow-Up, Compose, Vision, Image Hosting, Account)
 
-qTest("5. Live loopback TLS 1.2+ server handles Siri chat, chunked follow-up, Compose, Vision, Image gen+GET, Account & Passthrough") {
+qTest("5. Live loopback TLS 1.2+ server handles Siri chat, chunked follow-up, Compose, Vision, Image gen+GET, Account") {
     var cfg = QwenBridgeConfig.defaultConfig
     cfg.provider = .openai
     cfg.model = "gpt-5.4"
@@ -484,7 +688,6 @@ qTest("5. Live loopback TLS 1.2+ server handles Siri chat, chunked follow-up, Co
     cfg.enableWebSearch = true
 
     var observedFollowUpMessageCount = 0
-    var passthroughCalledPath = ""
 
     let orchestrator = QwenBridgeOrchestrator(
         config: cfg,
@@ -515,13 +718,16 @@ qTest("5. Live loopback TLS 1.2+ server handles Siri chat, chunked follow-up, Co
         },
         imageExecutor: { _, _, _ in
             return samplePNG1x1
-        },
-        passthroughExecutor: { req in
-            passthroughCalledPath = req.path
-            return QwenHTTPResponse.plain("PASSTHROUGH_OK:\(req.host)\(req.path)", statusCode: 200, reason: "OK").serialize()
         }
     )
 
+    let failed = QwenBridgeTLSServer(identity: loadedIdentity, orchestrator: orchestrator)
+    do {
+        try failed.start(port: 0, bindIPv6: true) { throw QwenCredentialError.identity }
+        qExpect(false, "privilege drop failure must abort startup")
+    } catch QwenCredentialError.identity {
+        qExpect(failed.boundPort == 0, "both listeners must stop when activation fails")
+    }
     let server = QwenBridgeTLSServer(identity: loadedIdentity, orchestrator: orchestrator)
     try server.start(port: 0, bindIPv6: false)
     defer { server.stop() }
@@ -589,61 +795,9 @@ qTest("5. Live loopback TLS 1.2+ server handles Siri chat, chunked follow-up, Co
     let meBody = String(decoding: meRes.body, as: UTF8.self)
     qExpect(meRes.statusCode == 200 && meBody.contains("\"id\":\"424242\"") && meBody.contains("ChatGPT · gpt-5.4"), "Account endpoint JSON: \(meBody)")
 
-    // (g) Transparent Passthrough for non-intercepted OAuth path
     let passReq = "GET /gateway/oauth/authorize?client_id=apple HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\n\r\n"
     let passRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: passReq)
-    let passBody = String(decoding: passRes.body, as: UTF8.self)
-    qExpect(passRes.statusCode == 200 && passthroughCalledPath == "/gateway/oauth/authorize?client_id=apple" && passBody.contains("PASSTHROUGH_OK"), "OAuth authorize must route to passthrough")
-
-    // (h) Upstream passthrough wire serializer must never duplicate Content-Length/Host or forward hop-by-hop headers (Qwen OAuth POST 400 regression)
-    let oauthFormBody = Data("grant_type=authorization_code&code=abc123&redirect_uri=apple://cb".utf8)
-    let oauthPostReq = QwenHTTPRequest(
-        method: "POST",
-        path: "/oauth2/token",
-        httpVersion: "HTTP/1.1",
-        headers: [
-            "host": "oauth2-open.qianwen.com:443",
-            "content-type": "application/x-www-form-urlencoded",
-            "content-length": "\(oauthFormBody.count)",
-            "connection": "keep-alive",
-            "keep-alive": "timeout=5",
-            "expect": "100-continue",
-            "user-agent": "Anvil/27.3",
-        ],
-        rawHeaders: [
-            ("Host", "oauth2-open.qianwen.com:443"),
-            ("Content-Type", "application/x-www-form-urlencoded"),
-            ("Content-Length", "\(oauthFormBody.count)"),
-            ("Connection", "keep-alive"),
-            ("Keep-Alive", "timeout=5"),
-            ("Expect", "100-continue"),
-            ("User-Agent", "Anvil/27.3"),
-        ],
-        body: oauthFormBody
-    )
-    let oauthWireData = QwenDirectPassthrough.buildUpstreamRequest(oauthPostReq, host: "oauth2-open.qianwen.com")
-    let oauthWireStr = String(decoding: oauthWireData, as: UTF8.self)
-    let oauthParts = oauthWireStr.components(separatedBy: "\r\n\r\n")
-    qExpect(oauthParts.count == 2 && oauthParts[1] == String(decoding: oauthFormBody, as: UTF8.self), "Passthrough POST must preserve exact OAuth form body")
-    let oauthHeaderLines = oauthParts[0].components(separatedBy: "\r\n")
-    qExpect(oauthHeaderLines.first == "POST /oauth2/token HTTP/1.1", "Passthrough request line mismatch")
-    let clLines = oauthHeaderLines.filter { $0.lowercased().hasPrefix("content-length:") }
-    qExpect(clLines.count == 1 && clLines[0] == "Content-Length: \(oauthFormBody.count)", "Passthrough POST must emit exactly one Content-Length header (got \(clLines))")
-    let hostLines = oauthHeaderLines.filter { $0.lowercased().hasPrefix("host:") }
-    qExpect(hostLines.count == 1 && hostLines[0] == "Host: oauth2-open.qianwen.com", "Passthrough POST must emit canonical single Host header (got \(hostLines))")
-    qExpect(!oauthParts[0].lowercased().contains("expect:") && !oauthParts[0].lowercased().contains("keep-alive:"), "Passthrough must strip hop-by-hop Expect/Keep-Alive headers")
-    qExpect(oauthHeaderLines.contains("Content-Type: application/x-www-form-urlencoded") && oauthHeaderLines.contains("User-Agent: Anvil/27.3") && oauthHeaderLines.contains("Connection: close"), "Passthrough must keep content headers and set Connection: close")
-
-    let getOnlyReq = QwenHTTPRequest(
-        method: "GET",
-        path: "/gateway/oauth/authorize",
-        httpVersion: "HTTP/1.1",
-        headers: ["host": "oauth2-open.qianwen.com"],
-        rawHeaders: [("Host", "oauth2-open.qianwen.com"), ("Transfer-Encoding", "chunked")],
-        body: Data()
-    )
-    let getWireStr = String(decoding: QwenDirectPassthrough.buildUpstreamRequest(getOnlyReq, host: "oauth2-open.qianwen.com"), as: UTF8.self)
-    qExpect(!getWireStr.lowercased().contains("content-length:") && !getWireStr.lowercased().contains("transfer-encoding:"), "Passthrough GET with empty body must omit Content-Length and strip Transfer-Encoding")
+    qExpect(passRes.statusCode == 403, "Unknown OAuth routes must fail locally")
 }
 
 qTest("Port 443 inspector parses lsof/netstat accurately, ignores non-loopback & self, and maps friendly service names") {
@@ -758,15 +912,27 @@ qTest("Port 443 inspector parses lsof/netstat accurately, ignores non-loopback &
     let mat = try QwenBridgeCertTool.generateConstrainedCertificates(in: tmpDir.path)
     let loadedCA = QwenBridgeTrustTool.loadCertificate(fromPEMPath: mat.caCertPath)
     qExpect(loadedCA != nil && QwenBridgeTrustTool.sha1Hex(of: loadedCA!) == mat.caSHA1Hex, "pure-Swift SHA-1 fingerprint must match openssl x509 -fingerprint -sha1")
+    let checked = try QwenBridgeTrustTool.verifiedDigest(cert: loadedCA, fingerprint: mat.caSHA1Hex + "\n")
+    qExpect(checked == mat.caSHA1Hex, "cleanup requires a matching certificate")
+    for bad in [nil, "", String(repeating: "0", count: 40)] as [String?] {
+        qExpect((try? QwenBridgeTrustTool.verifiedDigest(cert: loadedCA, fingerprint: bad)) == nil,
+                "missing or mismatched CA metadata must not authorize cleanup")
+    }
+    try QwenBridgeTrustTool.confirmCARemoval(exitCode: 0, searchOutput: "")
+    try QwenBridgeTrustTool.confirmCARemoval(exitCode: 44, searchOutput: "not found")
+    for (exitCode, output) in [(Int32(0), mat.caSHA1Hex), (Int32(1), "")] {
+        qExpect((try? QwenBridgeTrustTool.confirmCARemoval(exitCode: exitCode, searchOutput: output)) == nil,
+                "a remaining certificate or failed lookup must prevent successful cleanup")
+    }
     qExpect(QwenBridgeTrustTool.trustSettingsArrayGrantsRootTrust([]), "empty trust settings array grants root trust per Apple SecTrustSettings.h")
     qExpect(QwenBridgeTrustTool.trustSettingsArrayGrantsRootTrust([[kSecTrustSettingsResult as String: NSNumber(value: SecTrustSettingsResult.trustRoot.rawValue)]]), "explicit trustRoot grants root trust")
     qExpect(QwenBridgeTrustTool.trustSettingsArrayGrantsRootTrust([[:]]), "dictionary without explicit result defaults to trustRoot")
     qExpect(!QwenBridgeTrustTool.trustSettingsArrayGrantsRootTrust([[kSecTrustSettingsResult as String: NSNumber(value: SecTrustSettingsResult.deny.rawValue)]]), "explicit deny must NOT grant root trust")
 }
 
-// MARK: - 7. Real-Time Streaming SSE, LiveTextFilter, Tool-Call Deferral & OAuth 302 HTTP->HTTPS Upgrade
+// MARK: - 7. Real-Time Streaming SSE, LiveTextFilter, Tool-Call Deferral
 
-qTest("7. Real-time streaming SSE, LiveTextFilter <think> stripping, tool-call deferral & OAuth 302 HTTPS rewrite") {
+qTest("7. Real-time streaming SSE, LiveTextFilter <think> stripping, tool-call deferral") {
     // (a) LiveTextFilter strips chunk-split <think>...</think>, preserves trailing spaces, and holds JSON wrapper
     var filter = QwenBridgeLLMClient.LiveTextFilter()
     qExpect(filter.push("  <thi") == "", "partial <think> prefix must buffer")
@@ -800,19 +966,6 @@ qTest("7. Real-time streaming SSE, LiveTextFilter <think> stripping, tool-call d
             qExpect((bodyJSON["stream"] as? Bool) == true, "\(fmt.rawValue) stream request body must set stream=true")
         }
     }
-
-    // (c) OAuth 302 Location: http://oauth2-open.qianwen.com/... is upgraded to https:// (Safari port-80 guard)
-    let raw302 = Data("HTTP/1.1 302 Found\r\nContent-Length: 4\r\nlocation: http://oauth2-open.qianwen.com/gateway/oauth/login?a=1\r\n\r\nBODY".utf8)
-    let rewritten = QwenDirectPassthrough.rewriteRedirectLocationToHTTPS(raw302, host: "oauth2-open.qianwen.com")
-    let rewrittenStr = String(decoding: rewritten, as: UTF8.self)
-    qExpect(rewrittenStr.contains("location: https://oauth2-open.qianwen.com/gateway/oauth/login?a=1"), "302 Location to same host over http:// must upgrade to https://")
-    qExpect(rewrittenStr.hasSuffix("\r\n\r\nBODY"), "302 rewrite must preserve exact response body bytes")
-
-    let otherHost302 = Data("HTTP/1.1 302 Found\r\nLocation: http://example.com/login\r\n\r\n".utf8)
-    qExpect(QwenDirectPassthrough.rewriteRedirectLocationToHTTPS(otherHost302, host: "oauth2-open.qianwen.com") == otherHost302, "302 to unrelated host must remain untouched")
-
-    let ok200 = Data("HTTP/1.1 200 OK\r\nLocation: http://oauth2-open.qianwen.com/x\r\n\r\n".utf8)
-    qExpect(QwenDirectPassthrough.rewriteRedirectLocationToHTTPS(ok200, host: "oauth2-open.qianwen.com") == ok200, "non-3xx responses must remain untouched")
 
     // (d) Live loopback TLS streaming server emits incremental text deltas AND defers cleanly for generate_image tool call
     var liveCfg = QwenBridgeConfig.defaultConfig
@@ -945,7 +1098,7 @@ qTest("7. Real-time streaming SSE, LiveTextFilter <think> stripping, tool-call d
     let pErrReq = "POST /v1/sessions/responses HTTP/1.1\r\nHost: prod-yabuli.qianwen.com\r\nContent-Length: \(pErrBody.utf8.count)\r\n\r\n\(pErrBody)"
     let pErrRes = try runLiveTLSRequest(port: streamServer.boundPort, sniHost: "prod-yabuli.qianwen.com", caCert: loadedCACert, rawHTTPRequest: pErrReq)
     let pErrSSE = String(decoding: pErrRes.body, as: UTF8.self)
-    qExpect(pErrRes.statusCode == 200 && pErrSSE.contains("好的，开始画图。") && pErrSSE.contains("画图失败：绘图配额不足") && pErrSSE.contains("session.response.done"), "image error after streamed preamble must append error and close SSE cleanly")
+    qExpect(pErrRes.statusCode == 200 && pErrSSE.contains("好的，开始画图。") && pErrSSE.contains("画图失败") && pErrSSE.contains("HTTP 503") && !pErrSSE.contains("绘图配额不足") && pErrSSE.contains("session.response.done"), "image error after streamed preamble must append error and close SSE cleanly")
 }
 
 // MARK: - 8. Cloudflare RFC 7807 / HTML Error Formatting & Transient 502/503/504 Auto-Retry
@@ -1159,30 +1312,37 @@ qTest("8. RFC 7807 Cloudflare 502 / HTML error extraction & live loopback transi
         authErrText = error.localizedDescription
     }
     qExpect(s401.hitCount == 1 && authErrText == "上游返回 HTTP 401：API key is required", "401 must NOT retry and must preserve message (hits=\(s401.hitCount), err=\(authErrText))")
+
+    let sink = try LoopbackMockHTTPServer(responses: [mockJSON200, mockSSE200])
+    defer { sink.stop() }
+    let moved = QwenHTTPResponse(statusCode: 307, reason: "Temporary Redirect",
+        headers: [("Location", "http://127.0.0.1:\(sink.port)/elsewhere")], body: Data()).serialize()
+    let redirect = try LoopbackMockHTTPServer(responses: [moved, moved, moved, moved])
+    defer { redirect.stop() }
+    mockCfg.baseURL = "http://127.0.0.1:\(redirect.port)/v1"
+    let fixture = [QwenMessage(role: "user", parts: [.text("fixture")])]
+    let batch = try? QwenBridgeLLMClient.callChat(config: mockCfg, systemPrompt: "", messages: fixture, allowImageTool: false, allowWebSearch: false)
+    let stream = try? QwenBridgeLLMClient.callChatStreaming(config: mockCfg, systemPrompt: "", messages: fixture, allowImageTool: false, allowWebSearch: false) { _ in }
+    let models = QwenBridgeLLMClient.fetchAvailableModels(config: mockCfg)
+    let probe = QwenBridgeLLMClient.testConnection(config: mockCfg)
+    qExpect(batch == nil && stream == nil && !models.ok && !probe.ok && redirect.hitCount == 4 && sink.hitCount == 0,
+            "307 responses must never redirect prompts, models, probes or keys")
+    let remote = QwenHTTPResponse.json(["data": [["url": "http://127.0.0.1:\(sink.port)/remote.png"]]]).serialize()
+    let generated = try LoopbackMockHTTPServer(responses: [remote])
+    defer { generated.stop() }
+    mockCfg.baseURL = "http://127.0.0.1:\(generated.port)/v1"
+    let image = try? QwenBridgeLLMClient.generateImageBytes(config: mockCfg, prompt: "fixture", referenceImages: [])
+    qExpect(image == nil && generated.hitCount == 1 && sink.hitCount == 0, "no automatic image URL downloads")
 }
 
-// MARK: - 9. Dual-Mode Qwen OAuth (No-Phone Instant Local Sign-In + Official +86 Passthrough)
-
-qTest("9. Dual-mode Qwen OAuth supports instant no-phone local sign-in, security checks, and official +86 passthrough") {
-    var passthroughCount = 0
-    var lastPassthroughCookie: String?
-    var lastPassthroughPath: String?
-
+qTest("9. Local account handling rejects unknown routes and external token exchange") {
     var oauthCfg = QwenBridgeConfig.defaultConfig
     oauthCfg.provider = .claude
     oauthCfg.model = "claude-sonnet-4-6<xss>"
     oauthCfg.apiKey = "sk-test"
     oauthCfg.enableAccountLabel = false // Verify local token /me still stays local even when label override is off!
 
-    let orch = QwenBridgeOrchestrator(
-        config: oauthCfg,
-        passthroughExecutor: { req in
-            passthroughCount += 1
-            lastPassthroughCookie = req.headers["cookie"]
-            lastPassthroughPath = req.path
-            return QwenHTTPResponse.plain("UPSTREAM_ALIBABA_OK", statusCode: 200, reason: "OK").serialize()
-        }
-    )
+    let orch = QwenBridgeOrchestrator(config: oauthCfg)
 
     let server = QwenBridgeTLSServer(identity: loadedIdentity, orchestrator: orch)
     try server.start(port: 0, bindIPv6: false)
@@ -1202,9 +1362,8 @@ qTest("9. Dual-mode Qwen OAuth supports instant no-phone local sign-in, security
     qExpect((authResEN.headers["content-security-policy"] ?? "").contains("default-src 'none'"), "Chooser must set strict CSP")
     qExpect(authBodyEN.contains("Instant Local Sign-In"), "EN chooser must show local sign-in CTA")
     qExpect(authBodyEN.contains(QwenBridgeConstants.oauthLocalCompletePath), "Chooser must link to local complete path")
-    qExpect(authBodyEN.contains(QwenBridgeConstants.oauthUpstreamStartPath), "Chooser must link to official upstream start path")
+    qExpect(!authBodyEN.contains("macoverseas-upstream-start"), "No external sign-in link")
     qExpect(authBodyEN.contains("claude-sonnet-4-6&lt;xss&gt;") && !authBodyEN.contains("<xss>"), "Model label must be HTML-escaped")
-    qExpect(passthroughCount == 0, "Chooser must NOT hit Alibaba upstream")
 
     // (a2) Chinese Accept-Language renders Chinese copy
     let authReqZH = "GET \(authPath) HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\nAccept-Language: zh-Hans-CN,zh;q=0.9\r\n\r\n"
@@ -1240,7 +1399,7 @@ qTest("9. Dual-mode Qwen OAuth supports instant no-phone local sign-in, security
 
     // (e) Replaying the same local authorization code fails with 400 (single-use, never hits Alibaba)
     let replayRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: tokenReq)
-    qExpect(replayRes.statusCode == 400 && passthroughCount == 0, "Replayed local code must fail with 400 locally without passthrough")
+    qExpect(replayRes.statusCode == 400, "Replayed local code must fail with 400 locally without passthrough")
 
     // (f) Local refresh_token succeeds statelessly (even across Helper restarts)
     let refreshBodyStr = "grant_type=refresh_token&refresh_token=\(refreshToken)&client_id=yabuli-xf32fdm9485"
@@ -1253,31 +1412,23 @@ qTest("9. Dual-mode Qwen OAuth supports instant no-phone local sign-in, security
     let meLocalReq = "GET /gateway/oauth2/me HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\nAuthorization: Bearer \(accessToken)\r\n\r\n"
     let meLocalRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: meLocalReq)
     let meLocalBody = String(decoding: meLocalRes.body, as: UTF8.self)
-    qExpect(meLocalRes.statusCode == 200 && meLocalBody.contains("\"id\":\"macoverseas-local\"") && passthroughCount == 0, "Local /me must return macoverseas-local without hitting Alibaba: \(meLocalBody)")
+    qExpect(meLocalRes.statusCode == 200 && meLocalBody.contains("\"id\":\"macoverseas-local\""), "Local /me must return macoverseas-local without hitting Alibaba: \(meLocalBody)")
 
     // (h) /gateway/oauth2/revoke with local token succeeds cleanly locally
     let revokeBodyStr = "token=\(refreshToken)&token_type_hint=refresh_token"
     let revokeReq = "POST /gateway/oauth2/revoke HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: \(revokeBodyStr.utf8.count)\r\n\r\n\(revokeBodyStr)"
     let revokeRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: revokeReq)
     let revokeJSON = (try JSONSerialization.jsonObject(with: revokeRes.body) as? [String: Any]) ?? [:]
-    qExpect(revokeRes.statusCode == 200 && (revokeJSON["message"] as? String) == "ok" && (revokeJSON["token_type_hint"] as? String) == "refresh_token" && passthroughCount == 0, "Local revoke must succeed locally")
+    qExpect(revokeRes.statusCode == 200 && (revokeJSON["message"] as? String) == "ok" && (revokeJSON["token_type_hint"] as? String) == "refresh_token", "Local revoke must succeed locally")
 
-    // (i) Official Qwen (+86 phone) switch sets HttpOnly cookie and strips it on passthrough
     let upStartReq = "GET /gateway/oauth2/macoverseas-upstream-start?client_id=yabuli-xf32fdm9485&state=st2 HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\n\r\n"
     let upStartRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: upStartReq)
-    qExpect(upStartRes.statusCode == 302 && upStartRes.headers["location"] == "/gateway/oauth2/authorize?client_id=yabuli-xf32fdm9485&state=st2", "Upstream start must redirect back to /gateway/oauth2/authorize")
-    qExpect((upStartRes.headers["set-cookie"] ?? "").contains("mo_oauth_mode=upstream") && (upStartRes.headers["set-cookie"] ?? "").contains("HttpOnly"), "Upstream start must set HttpOnly mo_oauth_mode cookie")
+    qExpect(upStartRes.statusCode == 403, "Official sign-in forwarding is disabled")
 
-    let upAuthReq = "GET \(authPath) HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\nCookie: sid=real123; mo_oauth_mode=upstream\r\n\r\n"
-    let upAuthRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: upAuthReq)
-    qExpect(upAuthRes.statusCode == 200 && String(decoding: upAuthRes.body, as: UTF8.self) == "UPSTREAM_ALIBABA_OK", "Authorize with upstream cookie must pass through to Alibaba")
-    qExpect(passthroughCount == 1 && lastPassthroughCookie == "sid=real123" && lastPassthroughPath == authPath, "Internal cookie must be stripped before forwarding to Alibaba (cookie=\(lastPassthroughCookie ?? "nil"))")
-
-    // (j) Real Alibaba token exchange & revoke pass through untouched
     let realTokenBody = "grant_type=authorization_code&code=real_alibaba_code_999&redirect_uri=\(encodedRedirect)"
     let realTokenReq = "POST /gateway/oauth2/token HTTP/1.1\r\nHost: oauth2-open.qianwen.com\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: \(realTokenBody.utf8.count)\r\n\r\n\(realTokenBody)"
     let realTokenRes = try runLiveTLSRequest(port: port, sniHost: "oauth2-open.qianwen.com", caCert: loadedCACert, rawHTTPRequest: realTokenReq)
-    qExpect(realTokenRes.statusCode == 200 && String(decoding: realTokenRes.body, as: UTF8.self) == "UPSTREAM_ALIBABA_OK" && passthroughCount == 2, "Real Qwen OAuth code must pass through to Alibaba")
+    qExpect(realTokenRes.statusCode == 403, "External token exchange must be refused locally")
 }
 
         print("ALL \(qwenPassed) QWENBRIDGE UNIT & LIVE LOOPBACK TLS TESTS PASSED.")

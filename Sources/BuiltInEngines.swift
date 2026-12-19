@@ -780,83 +780,22 @@ enum BuiltInQwenBridgeOutcome: Equatable {
     case failed(String)
 }
 
-enum QwenBridgeClientKeyStore {
-    /// Overridable in unit tests so tests never touch the user's real Application Support directory.
-    static var testStorageURL: URL?
-
-    private struct Payload: Codable {
-        var bySlot: [String: String]
-    }
-
-    static var storageURL: URL {
-        if let testStorageURL { return testStorageURL }
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return appSupport
-            .appendingPathComponent("MacOverseas", isDirectory: true)
-            .appendingPathComponent("qwenbridge-client.json")
-    }
-
-    private static func normalizedSlotURL(_ raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            .lowercased()
-    }
-
-    private static func readPayload() -> Payload {
-        guard let data = try? Data(contentsOf: storageURL),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data) else {
-            return Payload(bySlot: [:])
-        }
-        return payload
-    }
-
-    private static func writePayload(_ payload: Payload) {
-        let url = storageURL
-        let dir = url.deletingLastPathComponent()
-        let fm = FileManager.default
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        guard let data = try? JSONEncoder().encode(payload) else { return }
-        let tmp = dir.appendingPathComponent(".qwenbridge-client-\(UUID().uuidString).tmp")
-        fm.createFile(atPath: tmp.path, contents: data, attributes: [.posixPermissions: 0o600])
-        chmod(tmp.path, 0o600)
-        if rename(tmp.path, url.path) != 0 {
-            try? fm.removeItem(at: tmp)
-        } else {
-            chmod(url.path, 0o600)
-        }
-    }
-
-    static func save(apiKey: String, provider: QwenBridgeProviderID, baseURL: String) {
-        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        var payload = readPayload()
-        let normURL = normalizedSlotURL(baseURL)
-        if !normURL.isEmpty {
-            payload.bySlot["\(provider.rawValue)|\(normURL)"] = trimmed
-        }
-        payload.bySlot[provider.rawValue] = trimmed
-        writePayload(payload)
-    }
-
-    static func load(provider: QwenBridgeProviderID, baseURL: String) -> String? {
-        let payload = readPayload()
-        let normURL = normalizedSlotURL(baseURL)
-        if !normURL.isEmpty, let exact = payload.bySlot["\(provider.rawValue)|\(normURL)"], !exact.isEmpty {
-            return exact
-        }
-        if let byProvider = payload.bySlot[provider.rawValue], !byProvider.isEmpty {
-            return byProvider
-        }
-        return nil
-    }
-
-    static func clearAll() {
-        try? FileManager.default.removeItem(at: storageURL)
-    }
-}
-
 enum BuiltInQwenBridgeRunner {
+    private static let legacyCache = URL.applicationSupportDirectory.appending(path: "MacOverseas/qwenbridge-client.json")
+
+    static func removeLegacyCache(at file: URL, afterSaving id: UUID, receipt: Data?) throws -> Bool {
+        guard let receipt, let status = try? JSONDecoder().decode(QwenBridgePublicStatus.self, from: receipt),
+              status.lastSaveID == id else { return false }
+        try removeLegacyCache(at: file)
+        return true
+    }
+
+    private static func removeLegacyCache(at file: URL) throws {
+        guard unlink(file.path) == 0 || errno == ENOENT else {
+            throw BuiltInError(L("旧版密钥缓存清理失败，请检查用户目录权限。", ja: "旧キーキャッシュを削除できませんでした。", en: "Could not remove the legacy key cache."))
+        }
+    }
+
     private static let stageAndRun = #"""
     set -eu
     umask 077
@@ -952,7 +891,7 @@ enum BuiltInQwenBridgeRunner {
     static func uninstall() -> BuiltInQwenBridgeOutcome {
         do {
             // Remove Admin Trust Settings in our interactive Aqua session BEFORE headless root cleanup.
-            if let trustErr = removeLocalCATrustInAquaIfNeeded() {
+            if let trustErr = try removeLocalCATrustInAquaIfNeeded() {
                 return trustErr
             }
             let promptText = L(
@@ -963,7 +902,7 @@ enum BuiltInQwenBridgeRunner {
             let (code, output) = try executeHelper(promptText: promptText, args: ["uninstall", "--skip-trust-remove"])
             let outcome = parseOutput(command: "uninstall", exitCode: code, rawOutput: output)
             if case .uninstalled = outcome {
-                QwenBridgeClientKeyStore.clearAll()
+                try removeLegacyCache(at: legacyCache)
             }
             return outcome
         } catch {
@@ -973,95 +912,6 @@ enum BuiltInQwenBridgeRunner {
 
     static func testConnection(config: QwenBridgeConfig) -> (ok: Bool, summary: String) {
         QwenBridgeLLMClient.testConnection(config: config)
-    }
-
-    /// Runs a zero-sudo end-to-end probe against the live local 443 QwenBridge daemon
-    /// (`https://prod-yabuli.qianwen.com/v1/sessions/responses`), verifying system CA trust,
-    /// TLS handshake, saved root `0600` API Key, and upstream model reply in one shot.
-    static func testLocalBridgeEndToEnd(modelLabel: String, timeout: TimeInterval = 25) -> (ok: Bool, summary: String) {
-        guard let url = URL(string: "https://\(QwenBridgeConstants.siriHost)/v1/sessions/responses") else {
-            return (false, L("本地桥接测试地址无效。", ja: "ローカルブリッジのテスト URL が無効です。", en: "Invalid local bridge test URL."))
-        }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.timeoutInterval = timeout
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("Siri/27.3 MacOverseasProbe", forHTTPHeaderField: "User-Agent")
-        let bodyObj: [String: Any] = [
-            "input": [[
-                "type": "message",
-                "message": [
-                    "role": "user",
-                    "content": [["type": "text", "text": "Reply with OK only."]],
-                ],
-            ]],
-        ]
-        req.httpBody = try? JSONSerialization.data(withJSONObject: bodyObj)
-
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = timeout
-        cfg.timeoutIntervalForResource = timeout
-        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        cfg.connectionProxyDictionary = [:] // Always hit local /etc/hosts -> 127.0.0.1:443 directly
-        let session = URLSession(configuration: cfg)
-        defer { session.finishTasksAndInvalidate() }
-
-        let sem = DispatchSemaphore(value: 0)
-        var statusCode = 0
-        var respData = Data()
-        var respError: Error?
-        let task = session.dataTask(with: req) { data, resp, err in
-            if let err { respError = err }
-            if let http = resp as? HTTPURLResponse { statusCode = http.statusCode }
-            if let data { respData = data }
-            sem.signal()
-        }
-        task.resume()
-        if sem.wait(timeout: .now() + timeout + 2) == .timedOut {
-            task.cancel()
-            return (false, L("本机 443 桥接响应超时，请检查代理节点或模型服务。", ja: "ローカル 443 ブリッジがタイムアウトしました。", en: "Local port 443 bridge timed out. Check your proxy node or model service."))
-        }
-        if let respError {
-            return (false, L(
-                "本机 443 桥接握手失败（\(respError.localizedDescription)），请点下方「保存并热更新」或检查 CA 信任。",
-                ja: "ローカル 443 ブリッジの接続に失敗しました（\(respError.localizedDescription)）。",
-                en: "Local port 443 bridge handshake failed (\(respError.localizedDescription)). Click Save & Reload below or verify CA trust."
-            ))
-        }
-        let sse = String(decoding: respData, as: UTF8.self)
-        guard statusCode == 200, sse.contains("session.created") else {
-            return (false, L(
-                "本机 443 桥接返回异常（HTTP \(statusCode)），请点下方「保存并热更新」恢复。",
-                ja: "ローカル 443 ブリッジから異常応答（HTTP \(statusCode)）がありました。",
-                en: "Unexpected response from local port 443 bridge (HTTP \(statusCode)). Click Save & Reload below to recover."
-            ))
-        }
-        if sse.contains("大模型调用失败") || sse.contains("尚未配置完整") {
-            let errDetail = extractLocalBridgeErrorFromSSE(sse)
-            return (false, errDetail)
-        }
-        let label = modelLabel.isEmpty ? "已配置模型" : modelLabel
-        let enLabel = modelLabel.isEmpty ? "configured model" : modelLabel
-        return (true, L(
-            "全链路已通（CA 信任 + 443 守护进程 + 已存 Key + \(label) 正常响应）",
-            ja: "全経路テスト成功（CA 信頼 + 443 サービス + 保存済み Key + \(label) 応答 OK）",
-            en: "End-to-end check passed (CA trusted + port 443 daemon + saved key + \(enLabel) responded)"
-        ))
-    }
-
-    static func extractLocalBridgeErrorFromSSE(_ sse: String) -> String {
-        for line in sse.components(separatedBy: "\n") where line.hasPrefix("data: ") && line.contains("text.value.done") {
-            let payloadStr = String(line.dropFirst(6))
-            if let d = payloadStr.data(using: .utf8),
-               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-               let valueStr = (obj["session.response.choices[].items[].message.content[].text.value.done"] as? [String: Any])?["value"] as? String,
-               let vd = valueStr.data(using: .utf8),
-               let inner = try? JSONSerialization.jsonObject(with: vd) as? [String: Any],
-               let content = inner["content"] as? String, !content.isEmpty {
-                return content.replacingOccurrences(of: "\n", with: " ")
-            }
-        }
-        return L("本机桥接调用上游模型失败，请检查 API Key、接口地址或模型名称。", ja: "ローカルブリッジからモデル呼び出しに失敗しました。API Key・URL・モデル名を確認してください。", en: "Local bridge failed to reach the upstream model. Check your API key, base URL, and model name.")
     }
 
     static func fetchAvailableModels(config: QwenBridgeConfig) -> (ok: Bool, chatModels: [String], imageModels: [String], summary: String) {
@@ -1102,9 +952,9 @@ enum BuiltInQwenBridgeRunner {
         }
         if status == errSecUserCanceled || status == -60006 {
             return .failed(L(
-                "桥接守护进程已安装，但未授予本机限定 CA 信任；再次点击「重新启用桥接」完成指纹/密码确认，或点「停用并彻底清理」还原。",
-                ja: "サービスは導入されましたが CA の信頼設定がキャンセルされました。「ブリッジを再起動」で許可するか「停止・完全削除」してください。",
-                en: "Bridge daemon installed, but local CA trust was not granted. Click Re-enable Bridge to approve with Touch ID or password, or click Disable & Clean Up to revert."
+                "桥接已安装，本机证书尚未获得信任。请重新保存并授权，或点「停用并彻底清理」还原。",
+                ja: "ローカル CA が信頼されていません。再度保存して許可するか「停止・完全削除」を選択してください。",
+                en: "The local CA is not trusted yet. Save again to approve it, or click Stop & Remove to revert."
             ))
         }
         if status == -60008 {
@@ -1121,35 +971,39 @@ enum BuiltInQwenBridgeRunner {
         ))
     }
 
-    private static func removeLocalCATrustInAquaIfNeeded() -> BuiltInQwenBridgeOutcome? {
+    private static func removeLocalCATrustInAquaIfNeeded() throws -> BuiltInQwenBridgeOutcome? {
         let certPath = QwenBridgeConstants.publicCACertPath
+        let shaPath = QwenBridgeConstants.publicCASHA1Path
         guard QwenBridgeTrustTool.isRegularRootOwnedFile(certPath),
-              let cert = QwenBridgeTrustTool.loadCertificate(fromPEMPath: certPath),
-              QwenBridgeTrustTool.isTrustedInAdminDomain(cert) else {
-            return nil
-        }
+              QwenBridgeTrustTool.isRegularRootOwnedFile(shaPath),
+              let cert = QwenBridgeTrustTool.loadCertificate(fromPEMPath: certPath) else { return nil }
+        _ = try QwenBridgeTrustTool.verifiedDigest(cert: cert, fingerprint: try? String(contentsOfFile: shaPath, encoding: .utf8))
+        guard let settings = try QwenBridgeTrustTool.adminSettings(cert),
+              QwenBridgeTrustTool.trustSettingsArrayGrantsRootTrust(settings) else { return nil }
         let status = QwenBridgeTrustTool.removeAdminTrust(cert)
         if status == errSecSuccess { return nil }
         if status == errSecUserCanceled || status == -60006 { return .cancelled }
-        // Non-fatal if already removed or non-interactive; let root helper still delete from System.keychain.
-        return nil
+        return .failed(L("未能撤销本机证书信任。", ja: "ローカル証明書の信頼を解除できませんでした。", en: "Could not remove local certificate trust.") + QwenBridgeTrustTool.describeOSStatus(status))
     }
 
     private static func runWithConfig(subcommand: String, config: QwenBridgeConfig) -> BuiltInQwenBridgeOutcome {
         do {
-            let cfgData = try JSONEncoder().encode(config)
-            let tempCfg = FileManager.default.temporaryDirectory
-                .appendingPathComponent("MacOverseasQwenCfg-" + UUID().uuidString + ".json")
-            FileManager.default.createFile(atPath: tempCfg.path, contents: cfgData, attributes: [.posixPermissions: 0o600])
-            defer { try? FileManager.default.removeItem(at: tempCfg) }
-
             let promptText = (subcommand == "update-config")
-                ? L("Mac解锁助手需要管理员权限以更新加密保存的千问桥接模型配置并热重载服务。", ja: "MacOverseas は Qwen ブリッジの設定を更新しサービスをリロードするため管理者権限を必要とします。", en: "MacOverseas needs administrator privileges to update the encrypted Qwen Bridge config and reload the service.")
+                ? L("Mac解锁助手需要管理员权限以保存到系统钥匙串并重启桥接。", ja: "MacOverseas は Qwen ブリッジの設定を更新しサービスをリロードするため管理者権限を必要とします。", en: "MacOverseas needs administrator privileges to save to the System Keychain and restart the bridge.")
                 : L("Mac解锁助手需要管理员权限以安装免关 SIP 千问桥接（生成仅限千问 3 域名的本地 CA、写入 3 条 hosts 并启动 443 本地转发）。", ja: "MacOverseas は SIP 不要 Qwen ブリッジ（Qwen 3 ドメイン限定 CA・hosts 3件・443 ローカル転送）を導入するため管理者権限を必要とします。", en: "MacOverseas needs administrator privileges to install the no-SIP Qwen Bridge (creates a local CA for 3 Qwen domains, adds 3 hosts entries, and starts local port 443 forwarding).")
-            let (code, output) = try executeHelper(promptText: promptText, args: [subcommand, "--config", tempCfg.path, "--defer-trust"])
+            let (id, code, output) = try QwenBridgeTransfer.offer(config) { id in
+                let (code, output) = try executeHelper(promptText: promptText, args: [subcommand, id.uuidString, String(getuid()), "--defer-trust"])
+                return (id, code, output)
+            }
             let outcome = parseOutput(command: subcommand, exitCode: code, rawOutput: output)
-            if code == 0, let trustFailure = applyLocalCATrustInAquaIfNeeded(rawHelperOutput: output) {
-                return trustFailure
+            // Capture the save receipt before a second, potentially long authorization prompt.
+            let path = QwenBridgeConstants.statusPath
+            let receipt = QwenBridgeTrustTool.isRegularRootOwnedFile(path) ? try? Data(contentsOf: URL(fileURLWithPath: path)) : nil
+            let cleared = try? removeLegacyCache(at: legacyCache, afterSaving: id, receipt: receipt)
+            guard code == 0 else { return outcome }
+            if let trustFailure = applyLocalCATrustInAquaIfNeeded(rawHelperOutput: output) { return trustFailure }
+            guard cleared == true else {
+                return .failed(L("无法确认旧版密钥缓存已清理，请重新保存。", ja: "旧キーの削除を確認できません。再度保存してください。", en: "Legacy key cleanup could not be verified. Save again."))
             }
             return outcome
         } catch {

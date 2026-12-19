@@ -1,6 +1,5 @@
 // QwenBridgeServer.swift
-// Native macOS Network.framework TLS HTTP/1.1 server, Qwen request orchestrator,
-// and /etc/hosts-bypassing transparent upstream passthrough for MacOverseas QwenBridge.
+// Loopback TLS server and local request routing.
 
 import Darwin
 import Foundation
@@ -12,9 +11,7 @@ import Security
 struct QwenHTTPRequest {
     let method: String
     let path: String
-    let httpVersion: String
     let headers: [String: String] // lowercased keys
-    let rawHeaders: [(String, String)]
     let body: Data
 
     var host: String {
@@ -132,27 +129,29 @@ enum QwenHTTPParser {
         guard parts.count >= 2 else { return .invalid("Malformed request line") }
         let method = String(parts[0])
         let path = String(parts[1])
-        let version = parts.count >= 3 ? String(parts[2]) : "HTTP/1.1"
 
         var headers: [String: String] = [:]
-        var rawHeaders: [(String, String)] = []
         for line in lines.dropFirst() where !line.isEmpty {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let name = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
             let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-            headers[name.lowercased()] = value
-            rawHeaders.append((name, value))
+            let key = name.lowercased()
+            if ["host", "user-agent", "content-length", "transfer-encoding"].contains(key), headers[key] != nil {
+                return .invalid("Ambiguous request")
+            }
+            headers[key] = value
         }
 
         let bodySlice = Data(buffer[headerEnd.upperBound...])
-        if let te = headers["transfer-encoding"]?.lowercased(), te.contains("chunked") {
+        if let te = headers["transfer-encoding"]?.lowercased() {
+            guard te == "chunked", headers["content-length"] == nil else { return .invalid("Ambiguous encoding") }
             switch decodeChunkedBody(bodySlice) {
             case .incomplete:
                 return bodySlice.count > maxBodyBytes ? .invalid("Chunked body too large") : .incomplete
             case .invalid(let msg):
                 return .invalid(msg)
             case .complete(let decoded):
-                return .complete(QwenHTTPRequest(method: method, path: path, httpVersion: version, headers: headers, rawHeaders: rawHeaders, body: decoded))
+                return .complete(QwenHTTPRequest(method: method, path: path, headers: headers, body: decoded))
             }
         }
 
@@ -164,7 +163,7 @@ enum QwenHTTPParser {
             return .incomplete
         }
         let body = Data(bodySlice.prefix(contentLength))
-        return .complete(QwenHTTPRequest(method: method, path: path, httpVersion: version, headers: headers, rawHeaders: rawHeaders, body: body))
+        return .complete(QwenHTTPRequest(method: method, path: path, headers: headers, body: body))
     }
 
     private enum ChunkState {
@@ -186,293 +185,21 @@ enum QwenHTTPParser {
             if chunkLen == 0 {
                 // Ensure trailing CRLF (or trailers + CRLF) arrived.
                 if cursor + 2 <= data.endIndex {
+                    guard data[cursor...].starts(with: crlf) else { return .invalid("Bad chunk terminator") }
                     return .complete(out)
                 }
                 return .incomplete
             }
-            if out.count + chunkLen > maxBodyBytes { return .invalid("Decoded chunked body too large") }
+            if chunkLen > maxBodyBytes - out.count { return .invalid("Decoded chunked body too large") }
             guard cursor + chunkLen + 2 <= data.endIndex else { return .incomplete }
+            guard data[(cursor + chunkLen)...].starts(with: crlf) else { return .invalid("Bad chunk terminator") }
             out.append(data[cursor..<(cursor + chunkLen)])
             cursor += chunkLen + 2
         }
     }
 }
 
-// MARK: - Direct UDP DNS Resolver & Transparent TLS Passthrough (Bypasses /etc/hosts!)
-
-enum QwenDirectPassthrough {
-    private static let dnsCacheLock = NSLock()
-    private static var dnsCache: [String: (ip: String, expiresAt: TimeInterval)] = [:]
-
-    static func isFakeIP(_ ip: String) -> Bool {
-        ip.hasPrefix("198.18.") || ip.hasPrefix("198.19.")
-    }
-
-    /// Resolves an IPv4 A record directly via UDP DNS (RFC 1035), bypassing `/etc/hosts` so passthrough
-    /// requests to `oauth2-open.qianwen.com` / `prod-yabuli.qianwen.com` never loop back to 127.0.0.1.
-    static func resolveIPv4BypassingHosts(_ host: String, skipFakeIP: Bool = false) -> String? {
-        let now = Date().timeIntervalSince1970
-        let cacheKey = skipFakeIP ? "\(host)|nofake" : host
-        dnsCacheLock.lock()
-        if let cached = dnsCache[cacheKey], cached.expiresAt > now {
-            dnsCacheLock.unlock()
-            return cached.ip
-        }
-        dnsCacheLock.unlock()
-
-        var servers = skipFakeIP ? [] : systemDNSServers()
-        for fallback in ["223.5.5.5", "119.29.29.29", "1.1.1.1"] where !servers.contains(fallback) {
-            servers.append(fallback)
-        }
-        for server in servers {
-            if let ip = queryDNSServer(server, host: host), !ip.hasPrefix("127."), ip != "0.0.0.0" {
-                if skipFakeIP && isFakeIP(ip) { continue }
-                dnsCacheLock.lock()
-                dnsCache[cacheKey] = (ip, now + 180)
-                dnsCacheLock.unlock()
-                return ip
-            }
-        }
-        return nil
-    }
-
-    private static func systemDNSServers() -> [String] {
-        guard let content = try? String(contentsOfFile: "/etc/resolv.conf", encoding: .utf8) else { return [] }
-        var list: [String] = []
-        for rawLine in content.components(separatedBy: .newlines) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard line.hasPrefix("nameserver ") else { continue }
-            let ip = line.dropFirst("nameserver ".count).trimmingCharacters(in: .whitespaces)
-            // Skip loopback stub resolvers that might mirror /etc/hosts.
-            if !ip.isEmpty && !ip.contains(":") && !ip.hasPrefix("127.") && !list.contains(ip) {
-                list.append(ip)
-            }
-        }
-        return list
-    }
-
-    private static func queryDNSServer(_ serverIP: String, host: String) -> String? {
-        var packet = Data()
-        let txid = UInt16.random(in: 1...65534)
-        packet.append(UInt8(txid >> 8)); packet.append(UInt8(txid & 0xff))
-        packet.append(contentsOf: [0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]) // RD=1, QDCOUNT=1
-        for label in host.split(separator: ".") {
-            let bytes = Array(label.utf8)
-            guard bytes.count > 0 && bytes.count <= 63 else { return nil }
-            packet.append(UInt8(bytes.count))
-            packet.append(contentsOf: bytes)
-        }
-        packet.append(0x00)
-        packet.append(contentsOf: [0x00, 0x01, 0x00, 0x01]) // QTYPE=A, QCLASS=IN
-
-        let fd = socket(AF_INET, SOCK_DGRAM, 0)
-        guard fd >= 0 else { return nil }
-        defer { close(fd) }
-
-        var tv = timeval(tv_sec: 2, tv_usec: 0)
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = CFSwapInt16HostToBig(53)
-        guard inet_pton(AF_INET, serverIP, &addr.sin_addr) == 1 else { return nil }
-
-        let sent = packet.withUnsafeBytes { rawBuf -> Int in
-            withUnsafePointer(to: &addr) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                    sendto(fd, rawBuf.baseAddress, packet.count, 0, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
-                }
-            }
-        }
-        guard sent == packet.count else { return nil }
-
-        var resp = [UInt8](repeating: 0, count: 512)
-        let n = recv(fd, &resp, resp.count, 0)
-        guard n >= 12 else { return nil }
-        let anCount = (Int(resp[6]) << 8) | Int(resp[7])
-        guard anCount > 0 else { return nil }
-
-        var pos = 12
-        // Skip question section
-        while pos < n && resp[pos] != 0 {
-            if (resp[pos] & 0xC0) == 0xC0 { pos += 2; break }
-            pos += Int(resp[pos]) + 1
-        }
-        if pos < n && resp[pos] == 0 { pos += 1 }
-        pos += 4 // QTYPE + QCLASS
-
-        for _ in 0..<anCount {
-            guard pos + 12 <= n else { break }
-            if (resp[pos] & 0xC0) == 0xC0 {
-                pos += 2
-            } else {
-                while pos < n && resp[pos] != 0 { pos += Int(resp[pos]) + 1 }
-                pos += 1
-            }
-            guard pos + 10 <= n else { break }
-            let rtype = (Int(resp[pos]) << 8) | Int(resp[pos + 1])
-            let rdlen = (Int(resp[pos + 8]) << 8) | Int(resp[pos + 9])
-            pos += 10
-            guard pos + rdlen <= n else { break }
-            if rtype == 1 && rdlen == 4 {
-                return "\(resp[pos]).\(resp[pos + 1]).\(resp[pos + 2]).\(resp[pos + 3])"
-            }
-            pos += rdlen
-        }
-        return nil
-    }
-
-    /// Serializes an incoming HTTP/1.1 request for transparent upstream relay without duplicating
-    /// `Content-Length` / `Host` or forwarding hop-by-hop headers (Alibaba SLB rejects duplicate
-    /// `Content-Length` with HTTP 400 per RFC 7230 §3.3.2, breaking Qwen OAuth token exchange).
-    static func buildUpstreamRequest(_ request: QwenHTTPRequest, host: String) -> Data {
-        let upperMethod = request.method.uppercased()
-        let strippedHeaders: Set<String> = [
-            "connection",
-            "proxy-connection",
-            "keep-alive",
-            "transfer-encoding",
-            "content-length",
-            "host",
-            "te",
-            "trailer",
-            "upgrade",
-            "expect",
-        ]
-        var reqStr = "\(request.method) \(request.path) HTTP/1.1\r\n"
-        reqStr += "Host: \(host)\r\n"
-        for (k, v) in request.rawHeaders {
-            if strippedHeaders.contains(k.lowercased()) { continue }
-            reqStr += "\(k): \(v)\r\n"
-        }
-        if !request.body.isEmpty || upperMethod == "POST" || upperMethod == "PUT" || upperMethod == "PATCH" {
-            reqStr += "Content-Length: \(request.body.count)\r\n"
-        }
-        reqStr += "Connection: close\r\n\r\n"
-        var wireReq = Data(reqStr.utf8)
-        wireReq.append(request.body)
-        return wireReq
-    }
-
-    /// Upgrades `Location: http://<host>/...` redirects on `3xx` passthrough responses to `https://`
-    /// strictly inside the HTTP header block (leaving body bytes untouched). Prevents Safari and
-    /// non-HTTPS-First browsers from following Alibaba SLB's `http://oauth2-open.qianwen.com/...`
-    /// redirect onto closed local port 80 during Qwen OAuth sign-in.
-    static func rewriteRedirectLocationToHTTPS(_ rawResponse: Data, host: String) -> Data {
-        let sep = Data("\r\n\r\n".utf8)
-        guard let split = rawResponse.range(of: sep),
-              let headerText = String(data: rawResponse[..<split.lowerBound], encoding: .utf8) else {
-            return rawResponse
-        }
-        var lines = headerText.components(separatedBy: "\r\n")
-        guard let statusLine = lines.first else { return rawResponse }
-        let parts = statusLine.split(separator: " ")
-        guard parts.count >= 2, let code = Int(parts[1]), (300..<400).contains(code) else {
-            return rawResponse
-        }
-        let targetPrefix = "http://\(host.lowercased())"
-        var changed = false
-        for i in 1..<lines.count {
-            let line = lines[i]
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let name = line[..<colon].trimmingCharacters(in: .whitespaces)
-            guard name.lowercased() == "location" else { continue }
-            let rawVal = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            let lowerVal = rawVal.lowercased()
-            if lowerVal == targetPrefix || lowerVal.hasPrefix(targetPrefix + "/") || lowerVal.hasPrefix(targetPrefix + "?") {
-                let upgraded = "https://" + rawVal.dropFirst("http://".count)
-                lines[i] = "\(name): \(upgraded)"
-                changed = true
-            }
-        }
-        guard changed else { return rawResponse }
-        var out = Data(lines.joined(separator: "\r\n").utf8)
-        out.append(sep)
-        out.append(rawResponse[split.upperBound...])
-        return out
-    }
-
-    private static func exchangeRawTLS(ip: String, host: String, wireReq: Data, timeout: TimeInterval) -> Data {
-        let tlsOpts = NWProtocolTLS.Options()
-        sec_protocol_options_set_tls_server_name(tlsOpts.securityProtocolOptions, host)
-        let params = NWParameters(tls: tlsOpts)
-        let conn = NWConnection(host: NWEndpoint.Host(ip), port: 443, using: params)
-        let q = DispatchQueue(label: "MacOverseas.QwenBridge.Passthrough")
-        let sem = DispatchSemaphore(value: 0)
-        var rawResp = Data()
-        var finished = false
-        let stateLock = NSLock()
-
-        func finish() {
-            stateLock.lock()
-            let was = finished
-            finished = true
-            stateLock.unlock()
-            if !was {
-                conn.cancel()
-                sem.signal()
-            }
-        }
-
-        func readLoop() {
-            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isComplete, err in
-                if let data, !data.isEmpty {
-                    stateLock.lock()
-                    rawResp.append(data)
-                    stateLock.unlock()
-                }
-                if isComplete || err != nil {
-                    finish()
-                } else {
-                    readLoop()
-                }
-            }
-        }
-
-        conn.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                conn.send(content: wireReq, completion: .contentProcessed { err in
-                    if err != nil { finish() } else { readLoop() }
-                })
-            case .failed, .cancelled:
-                finish()
-            default:
-                break
-            }
-        }
-        conn.start(queue: q)
-        _ = sem.wait(timeout: .now() + timeout)
-        finish()
-        return rawResp
-    }
-
-    /// Relays an unhandled HTTP/1.1 request to the real upstream TLS host (resolved bypassing `/etc/hosts`)
-    /// so Qwen OAuth sign-in, token refreshes, and disabled features continue working seamlessly.
-    static func forwardRaw(_ request: QwenHTTPRequest, timeout: TimeInterval = 30) -> Data {
-        let host = request.host
-        guard QwenBridgeConstants.allowedHosts.contains(host),
-              let ip = resolveIPv4BypassingHosts(host) else {
-            return QwenHTTPResponse.plain("Upstream resolution failed for \(host)", statusCode: 502, reason: "Bad Gateway").serialize()
-        }
-
-        let wireReq = buildUpstreamRequest(request, host: host)
-        // If local DNS returned a Clash Fake-IP (198.18.0.0/15) while TUN is off, fail fast and retry via public DNS.
-        var rawResp = exchangeRawTLS(ip: ip, host: host, wireReq: wireReq, timeout: isFakeIP(ip) ? min(timeout, 8) : timeout)
-        if rawResp.isEmpty && isFakeIP(ip),
-           let directIP = resolveIPv4BypassingHosts(host, skipFakeIP: true),
-           directIP != ip {
-            rawResp = exchangeRawTLS(ip: directIP, host: host, wireReq: wireReq, timeout: timeout)
-        }
-        if rawResp.isEmpty {
-            return QwenHTTPResponse.plain("Upstream passthrough returned empty response", statusCode: 502, reason: "Bad Gateway").serialize()
-        }
-        return rewriteRedirectLocationToHTTPS(rawResp, host: host)
-    }
-}
-
-// MARK: - Dual-Mode Local OAuth (No-Phone Instant Sign-In + Official Qwen Passthrough)
+// MARK: - Local account requests
 
 final class QwenLocalOAuthStore {
     private let lock = NSLock()
@@ -618,58 +345,6 @@ enum QwenLocalOAuth {
         return parseQueryString(str)
     }
 
-    static func hasUpstreamCookie(_ cookieHeader: String?) -> Bool {
-        guard let cookieHeader, !cookieHeader.isEmpty else { return false }
-        for item in cookieHeader.split(separator: ";") {
-            let pair = item.split(separator: "=", maxSplits: 1)
-            guard pair.count == 2 else { continue }
-            let name = pair[0].trimmingCharacters(in: .whitespaces)
-            let val = pair[1].trimmingCharacters(in: .whitespaces)
-            if name == QwenBridgeConstants.oauthUpstreamCookieName && val == QwenBridgeConstants.oauthUpstreamCookieValue {
-                return true
-            }
-        }
-        return false
-    }
-
-    static func stripInternalCookie(from req: QwenHTTPRequest) -> QwenHTTPRequest {
-        guard let rawCookie = req.headers["cookie"], !rawCookie.isEmpty else { return req }
-        let keptParts = rawCookie
-            .split(separator: ";")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { part in
-                let name = part.split(separator: "=", maxSplits: 1).first?.trimmingCharacters(in: .whitespaces) ?? ""
-                return !part.isEmpty && name != QwenBridgeConstants.oauthUpstreamCookieName
-            }
-        let cleanedCookie = keptParts.joined(separator: "; ")
-        var newHeaders = req.headers
-        if cleanedCookie.isEmpty {
-            newHeaders.removeValue(forKey: "cookie")
-        } else {
-            newHeaders["cookie"] = cleanedCookie
-        }
-        var newRaw: [(String, String)] = []
-        var replaced = false
-        for (k, v) in req.rawHeaders {
-            if k.lowercased() == "cookie" {
-                if !cleanedCookie.isEmpty && !replaced {
-                    newRaw.append((k, cleanedCookie))
-                    replaced = true
-                }
-            } else {
-                newRaw.append((k, v))
-            }
-        }
-        return QwenHTTPRequest(
-            method: req.method,
-            path: req.path,
-            httpVersion: req.httpVersion,
-            headers: newHeaders,
-            rawHeaders: newRaw,
-            body: req.body
-        )
-    }
-
     static func htmlEscape(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
@@ -682,7 +357,6 @@ enum QwenLocalOAuth {
         modelLabel: String,
         state: String?,
         redirectURI: String,
-        rawQuery: String,
         acceptLanguage: String?
     ) -> String {
         let lang = (acceptLanguage ?? "").lowercased()
@@ -693,34 +367,26 @@ enum QwenLocalOAuth {
         let subtitle: String
         let primaryBtn: String
         let primaryHint: String
-        let secondaryBtn: String
-        let secondaryHint: String
         let footerNote: String
 
         if isZh {
-            title = "选择千问桥接登录方式"
+            title = "千问桥接本地授权"
             subtitle = "Mac解锁助手（MacOverseas）本地桥接正在运行，Siri 实际会转发到你配置的自定义模型。"
             primaryBtn = "免手机号 · 一键本地快捷授权（推荐）"
-            primaryHint = "无需注册千问、无需中国大陆 +86 手机号，纯本机完成授权，零数据发往阿里。"
-            secondaryBtn = "有中国手机号？改用官方千问登录"
-            secondaryHint = "透明透传至阿里官方千问登录页（适用于已有千问账号或需官方登录的用户）。"
-            footerNote = "随时可在系统设置退出登录切换方式，或在 Mac解锁助手「安全回退」一键清理。"
+            primaryHint = "无需注册千问、无需中国大陆 +86 手机号，纯本机完成授权。"
+            footerNote = "随时可在系统设置退出登录，或在 Mac解锁助手「安全回退」一键清理。"
         } else if isJa {
-            title = "Qwen ブリッジのサインイン方法を選択"
+            title = "Qwen ブリッジのローカル認証"
             subtitle = "MacOverseas ローカルブリッジ稼働中。Siri の質問は設定したカスタムモデルへ転送されます。"
             primaryBtn = "電話番号不要・ワンクリックローカル認証（推奨）"
             primaryHint = "中国の +86 電話番号や Qwen アカウント不要で即座に認証完了（ローカル完結）。"
-            secondaryBtn = "中国の電話番号をお持ちの方：公式 Qwen でサインイン"
-            secondaryHint = "Alibaba 公式の Qwen ログイン画面へそのまま透過接続します。"
-            footerNote = "システム設定からいつでもサインアウトして切替可能です。"
+            footerNote = "システム設定からいつでもサインアウトできます。"
         } else {
-            title = "Choose Sign-In Mode for Siri Bridge"
+            title = "Local Sign-In for Siri Bridge"
             subtitle = "MacOverseas local bridge is active — Siri requests will route directly to your custom model."
             primaryBtn = "Instant Local Sign-In (No +86 Phone Needed)"
-            primaryHint = "No Qwen account or China phone number required. Completes locally with zero traffic to Alibaba."
-            secondaryBtn = "Have a China (+86) Phone? Use Official Qwen Sign-In"
-            secondaryHint = "Transparently passes through to Alibaba's official Qwen login page."
-            footerNote = "You can sign out in System Settings anytime to switch modes, or remove via Restore in MacOverseas."
+            primaryHint = "No Qwen account or China phone number required. Completes locally."
+            footerNote = "You can sign out in System Settings anytime, or remove via Restore in MacOverseas."
         }
 
         var localParams = "redirect_uri=\(encodeQueryValue(redirectURI))"
@@ -728,11 +394,6 @@ enum QwenLocalOAuth {
             localParams += "&state=\(encodeQueryValue(state))"
         }
         let localHref = "\(QwenBridgeConstants.oauthLocalCompletePath)?\(localParams)"
-        let safeRawQuery = rawQuery.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
-        let upstreamHref = safeRawQuery.isEmpty
-            ? QwenBridgeConstants.oauthUpstreamStartPath
-            : "\(QwenBridgeConstants.oauthUpstreamStartPath)?\(safeRawQuery)"
-
         let escModel = htmlEscape(modelLabel)
         return """
         <!doctype html>
@@ -756,8 +417,6 @@ enum QwenLocalOAuth {
           .btn { display: block; width: 100%; text-align: center; text-decoration: none; border-radius: 11px; padding: 12px 14px; font-size: 14px; font-weight: 600; transition: background 0.15s ease; }
           .btn.primary { background: var(--accent); color: #ffffff; }
           .btn.primary:hover { background: var(--accent-hover); }
-          .btn.secondary { background: var(--sec-bg); color: var(--text); border: 1px solid var(--border); margin-top: 14px; }
-          .btn.secondary:hover { background: var(--sec-hover); }
           .hint { margin: 7px 2px 0; font-size: 12px; line-height: 1.45; color: var(--sub); }
           .foot { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 11.5px; line-height: 1.45; color: var(--sub); text-align: center; }
         </style>
@@ -769,8 +428,6 @@ enum QwenLocalOAuth {
             <p class="sub">\(htmlEscape(subtitle))</p>
             <a class="btn primary" href="\(htmlEscape(localHref))">\(htmlEscape(primaryBtn))</a>
             <p class="hint">\(htmlEscape(primaryHint))</p>
-            <a class="btn secondary" href="\(htmlEscape(upstreamHref))">\(htmlEscape(secondaryBtn))</a>
-            <p class="hint">\(htmlEscape(secondaryHint))</p>
             <p class="foot">\(htmlEscape(footerNote))</p>
           </main>
         </body>
@@ -785,17 +442,14 @@ final class QwenBridgeOrchestrator {
     typealias ChatExecutor = (QwenBridgeConfig, String, [QwenMessage], Bool, Bool) throws -> QwenLLMReply
     typealias StreamingChatExecutor = (QwenBridgeConfig, String, [QwenMessage], Bool, Bool, @escaping (String) -> Void) throws -> QwenLLMReply
     typealias ImageExecutor = (QwenBridgeConfig, String, [(mime: String, base64: String)]) throws -> Data
-    typealias PassthroughExecutor = (QwenHTTPRequest) -> Data
 
-    private let configLock = NSLock()
-    private var config: QwenBridgeConfig
+    private let config: QwenBridgeConfig
     let sessions: QwenSessionStore
     let images: QwenImageStore
     let localOAuth: QwenLocalOAuthStore
     private let chatExecutor: ChatExecutor
     private let streamingChatExecutor: StreamingChatExecutor?
     private let imageExecutor: ImageExecutor
-    private let passthroughExecutor: PassthroughExecutor
 
     init(
         config: QwenBridgeConfig,
@@ -806,9 +460,6 @@ final class QwenBridgeOrchestrator {
         streamingChatExecutor: StreamingChatExecutor? = nil,
         imageExecutor: @escaping ImageExecutor = { cfg, prompt, refs in
             try QwenBridgeLLMClient.generateImageBytes(config: cfg, prompt: prompt, referenceImages: refs)
-        },
-        passthroughExecutor: @escaping PassthroughExecutor = { req in
-            QwenDirectPassthrough.forwardRaw(req)
         }
     ) {
         self.config = config
@@ -837,66 +488,67 @@ final class QwenBridgeOrchestrator {
             self.streamingChatExecutor = nil
         }
         self.imageExecutor = imageExecutor
-        self.passthroughExecutor = passthroughExecutor
-    }
-
-    func updateConfig(_ newConfig: QwenBridgeConfig) {
-        configLock.lock()
-        config = newConfig
-        configLock.unlock()
-    }
-
-    func currentConfig() -> QwenBridgeConfig {
-        configLock.lock()
-        defer { configLock.unlock() }
-        return config
     }
 
     func handle(_ req: QwenHTTPRequest) -> Data {
-        let cfg = currentConfig()
+        var result = Data()
+        route(req, stream: nil) { result.append($0) }
+        return result
+    }
+
+    func handleStreaming(_ req: QwenHTTPRequest, writeChunk: @escaping (Data) -> Void) {
+        route(req, stream: streamingChatExecutor, writeChunk: writeChunk)
+    }
+
+    private func route(_ req: QwenHTTPRequest, stream: StreamingChatExecutor?, writeChunk: @escaping (Data) -> Void) {
+        let cfg = config
         let host = req.host
         let method = req.method.uppercased()
+        func reject(_ message: String) {
+            writeChunk(QwenHTTPResponse.plain("本机已拒绝：" + message, statusCode: 403, reason: "Forbidden").serialize())
+        }
 
         // 1. Local generated image hosting (`yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/.../siri-llm/<id>.<ext>`)
         if host == QwenBridgeConstants.imageHost && method == "GET",
            let imageID = QwenImageStore.extractImageID(fromPath: req.path) {
             guard let stored = images.lookup(id: imageID) else {
-                return QwenHTTPResponse.plain("Not Found", statusCode: 404, reason: "Not Found").serialize()
+                return reject("图片不存在或已过期。")
             }
-            return QwenHTTPResponse(
+            return writeChunk(QwenHTTPResponse(
                 statusCode: 200,
                 reason: "OK",
                 headers: [
                     ("Content-Type", stored.mime),
-                    ("Cache-Control", "public, max-age=86400"),
+                    ("Cache-Control", "no-store"),
                 ],
                 body: stored.data
-            ).serialize()
+            ).serialize())
         }
 
-        // 2. Dual-mode OAuth + account display name (`oauth2-open.qianwen.com/gateway/oauth2/*`)
-        if host == QwenBridgeConstants.oauthHost {
-            if let oauthReply = handleOAuthRequest(req, method: method, config: cfg) {
-                return oauthReply
-            }
+        if host == QwenBridgeConstants.oauthHost, let reply = handleOAuthRequest(req, method: method, config: cfg) {
+            return writeChunk(reply)
         }
-
-        // 3. Siri / Writing Tools / Visual Intelligence (`/v1/sessions/responses` or `/v1/sessions/<id>/responses`)
-        if host == QwenBridgeConstants.siriHost && method == "POST" && QwenProtocol.isResponsesEndpoint(path: req.path) {
-            guard let parsed = QwenProtocol.parseRequest(path: req.path, userAgent: req.headers["user-agent"], bodyData: req.body) else {
-                return passthroughExecutor(req)
-            }
-            switch parsed.feature {
-            case .chat where !cfg.enableChat: return passthroughExecutor(req)
-            case .compose where !cfg.enableCompose: return passthroughExecutor(req)
-            case .vision where !cfg.enableVision: return passthroughExecutor(req)
-            default: break
-            }
-            return handleAIRequest(parsed, config: cfg).serialize()
+        guard host == QwenBridgeConstants.siriHost, method == "POST",
+              QwenProtocol.isResponsesEndpoint(path: req.path),
+              let parsed = QwenProtocol.parseRequest(path: req.path, userAgent: req.headers["user-agent"], bodyData: req.body) else {
+            return reject("无法识别此请求或附件。")
         }
-
-        // 4. Everything else (OAuth login, token refresh, real Qwen OSS images, etc.) -> transparent passthrough
-        return passthroughExecutor(req)
+        switch parsed.feature {
+        case .chat where !cfg.enableChat, .compose where !cfg.enableCompose, .vision where !cfg.enableVision:
+            return reject("该功能已关闭。")
+        default: break
+        }
+        if !cfg.enableVision && parsed.messages.contains(where: { message in
+            message.parts.contains { if case .image = $0 { return true }; return false }
+        }) {
+            return reject("图片识别已关闭。")
+        }
+        guard cfg.canSendChat else { return reject("请检查服务商地址、模型和 API Key。") }
+        if let stream, parsed.feature != .compose {
+            streamAIRequest(parsed, config: cfg, streamExec: stream, writeChunk: writeChunk)
+        } else {
+            writeChunk(handleAIRequest(parsed, config: cfg).serialize())
+        }
     }
 
     private func handleOAuthRequest(_ req: QwenHTTPRequest, method: String, config cfg: QwenBridgeConfig) -> Data? {
@@ -919,13 +571,7 @@ final class QwenBridgeOrchestrator {
             return nil
         }
 
-        // (b) Dual-mode sign-in chooser (`/gateway/oauth2/authorize`):
-        // - If user chose Official Qwen (+86 phone), cookie routes directly to upstream Alibaba OAuth.
-        // - Otherwise, for Apple's exact `apple-chatgpt://authorize/callback`, show instant local sign-in + official option.
         if method == "GET" && cleanPath == QwenBridgeConstants.oauthAuthorizePath {
-            if QwenLocalOAuth.hasUpstreamCookie(req.headers["cookie"]) {
-                return passthroughExecutor(QwenLocalOAuth.stripInternalCookie(from: req))
-            }
             let query = QwenLocalOAuth.parseQueryString(rawQuery)
             guard let redirectURI = query["redirect_uri"], redirectURI == QwenBridgeConstants.oauthAllowedRedirectURI else {
                 return nil
@@ -934,7 +580,6 @@ final class QwenBridgeOrchestrator {
                 modelLabel: modelLabel,
                 state: query["state"],
                 redirectURI: redirectURI,
-                rawQuery: rawQuery,
                 acceptLanguage: req.headers["accept-language"]
             )
             return QwenHTTPResponse.html(html).serialize()
@@ -952,16 +597,6 @@ final class QwenBridgeOrchestrator {
                 callback += "&state=\(QwenLocalOAuth.encodeQueryValue(state))"
             }
             return QwenHTTPResponse.redirect(callback).serialize()
-        }
-
-        // (d) Switch to official Qwen (+86 phone) login via short-lived HttpOnly cookie
-        if method == "GET" && cleanPath == QwenBridgeConstants.oauthUpstreamStartPath {
-            let safeQuery = rawQuery.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
-            let target = safeQuery.isEmpty
-                ? QwenBridgeConstants.oauthAuthorizePath
-                : "\(QwenBridgeConstants.oauthAuthorizePath)?\(safeQuery)"
-            let cookie = "\(QwenBridgeConstants.oauthUpstreamCookieName)=\(QwenBridgeConstants.oauthUpstreamCookieValue); Path=/gateway/oauth2; Max-Age=600; HttpOnly; Secure; SameSite=Lax"
-            return QwenHTTPResponse.redirect(target, extraHeaders: [("Set-Cookie", cookie)]).serialize()
         }
 
         // (e) Local OAuth token exchange & infinite local refresh (`/gateway/oauth2/token`)
@@ -1006,36 +641,8 @@ final class QwenBridgeOrchestrator {
         return nil
     }
 
-    /// Streams Siri Chat & Visual Intelligence SSE deltas in real time to `writeChunk` as upstream tokens arrive,
-    /// falling back seamlessly to batch responses for Compose, image generation tool calls, and non-SSE upstreams.
-    func handleStreaming(_ req: QwenHTTPRequest, writeChunk: @escaping (Data) -> Void) {
-        guard let streamExec = streamingChatExecutor else {
-            writeChunk(handle(req))
-            return
-        }
-        let cfg = currentConfig()
-        let host = req.host
-        let method = req.method.uppercased()
-        guard host == QwenBridgeConstants.siriHost,
-              method == "POST",
-              QwenProtocol.isResponsesEndpoint(path: req.path),
-              let parsed = QwenProtocol.parseRequest(path: req.path, userAgent: req.headers["user-agent"], bodyData: req.body),
-              (parsed.feature == .chat || parsed.feature == .vision) else {
-            writeChunk(handle(req))
-            return
-        }
-        switch parsed.feature {
-        case .chat where !cfg.enableChat:
-            writeChunk(passthroughExecutor(req)); return
-        case .vision where !cfg.enableVision:
-            writeChunk(passthroughExecutor(req)); return
-        default: break
-        }
-        if cfg.normalizedBaseURL().isEmpty || cfg.effectiveModel.isEmpty {
-            writeChunk(handleAIRequest(parsed, config: cfg).serialize())
-            return
-        }
-
+    private func streamAIRequest(_ parsed: QwenParsedRequest, config cfg: QwenBridgeConfig,
+                                 streamExec: StreamingChatExecutor, writeChunk: @escaping (Data) -> Void) {
         let resumed = parsed.sessionID != nil
         let sessionID = parsed.sessionID ?? QwenProtocol.newSessionID()
         let prior = parsed.sessionID.map { sessions.recall(sessionID: $0) } ?? []
@@ -1108,7 +715,7 @@ final class QwenBridgeOrchestrator {
                     do {
                         let prepared = try generateImageForToolCall(
                             drawCall,
-                            replyText: reply.text,
+                            streamedText: finalMemoryText,
                             fullMessages: fullMessages,
                             config: cfg
                         )
@@ -1139,7 +746,7 @@ final class QwenBridgeOrchestrator {
                         writeChunk(Data(tail.utf8))
                         return
                     } catch {
-                        let suffix = sseStream.deltaFrame(forTextChunk: "\n\n画图失败：\(error.localizedDescription)")
+                        let suffix = sseStream.deltaFrame(forTextChunk: "\n\n画图失败：\(QwenImageToolError.message(for: error))")
                             + sseStream.closingFrames(trailingMembers: QwenProtocol.siriTextTrailingMembers(summary: "画图失败"), citations: reply.citations)
                         writeChunk(Data(suffix.utf8))
                         return
@@ -1160,7 +767,6 @@ final class QwenBridgeOrchestrator {
             if canDraw, let drawCall = reply.toolCalls.first(where: { $0.name == "generate_image" }) {
                 let resp = handleImageToolCall(
                     drawCall,
-                    replyText: reply.text,
                     fullMessages: fullMessages,
                     config: cfg,
                     sessionID: sessionID,
@@ -1192,9 +798,9 @@ final class QwenBridgeOrchestrator {
             streamLock.lock()
             let didStream = startedStreaming
             streamLock.unlock()
-            let msg = "大模型调用失败（\(cfg.provider.shortLabel) · \(cfg.effectiveModel)）：\n\(error.localizedDescription)"
+            let msg = "大模型调用失败（\(cfg.provider.shortLabel) · \(cfg.effectiveModel)）：\n\(QwenBridgeLLMClient.publicError(error))"
             if didStream {
-                let suffix = sseStream.deltaFrame(forTextChunk: "\n\n（中断：\(error.localizedDescription)）")
+                let suffix = sseStream.deltaFrame(forTextChunk: "\n\n（中断：\(QwenBridgeLLMClient.publicError(error))）")
                     + sseStream.closingFrames(trailingMembers: QwenProtocol.siriTextTrailingMembers(summary: "提示"), citations: [])
                 writeChunk(Data(suffix.utf8))
             } else {
@@ -1209,12 +815,6 @@ final class QwenBridgeOrchestrator {
         let prior = parsed.sessionID.map { sessions.recall(sessionID: $0) } ?? []
         let fullMessages = prior + parsed.messages
         let continueURL = cfg.provider.continueSiteURL
-
-        // Validate key / URL / model cleanly inside SSE so Siri gives actionable guidance.
-        if cfg.normalizedBaseURL().isEmpty || cfg.effectiveModel.isEmpty {
-            let msg = "Mac解锁助手千问桥接尚未配置完整（请检查服务商地址与模型名称）。"
-            return errorSSE(msg, parsed: parsed, sessionID: sessionID, resumed: resumed, continueURL: continueURL)
-        }
 
         do {
             switch parsed.feature {
@@ -1268,7 +868,6 @@ final class QwenBridgeOrchestrator {
                 if canDraw, let drawCall = reply.toolCalls.first(where: { $0.name == "generate_image" }) {
                     return handleImageToolCall(
                         drawCall,
-                        replyText: reply.text,
                         fullMessages: fullMessages,
                         config: cfg,
                         sessionID: sessionID,
@@ -1292,7 +891,7 @@ final class QwenBridgeOrchestrator {
                 return .sse(sse)
             }
         } catch {
-            let reason = error.localizedDescription
+            let reason = QwenBridgeLLMClient.publicError(error)
             let msg = "大模型调用失败（\(cfg.provider.shortLabel) · \(cfg.effectiveModel)）：\n\(reason)"
             return errorSSE(msg, parsed: parsed, sessionID: sessionID, resumed: resumed, continueURL: continueURL)
         }
@@ -1313,26 +912,36 @@ final class QwenBridgeOrchestrator {
         }
     }
 
-    private enum QwenImageToolError: LocalizedError {
-        case unsupportedImage
+    private enum QwenImageToolError: String, Error {
+        case invalidArguments = "绘图参数不完整，本机已拒绝发送。"
+        case differentDestination = "参考图仅可发送到当前对话服务，请将绘图设为跟随对话服务商。"
+        case unsupportedImage = "返回的图片格式不受支持或体积超过限制（仅支持 PNG / JPEG / WebP）。"
 
-        var errorDescription: String? {
-            "返回的图片格式不受支持或体积超过限制（仅支持 PNG / JPEG / WebP）。"
+        static func message(for error: Error) -> String {
+            (error as? Self)?.rawValue ?? QwenBridgeLLMClient.publicError(error)
         }
     }
 
     private func generateImageForToolCall(
         _ call: QwenToolCall,
-        replyText: String,
+        streamedText: String = "",
         fullMessages: [QwenMessage],
         config cfg: QwenBridgeConfig
     ) throws -> (prompt: String, explicitCaption: String?, caption: String, stored: QwenStoredImage) {
-        let prompt = ((call.arguments["prompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-            ?? QwenProtocol.deriveUserText(from: fullMessages)
-        let explicitCaption = ((call.arguments["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-        let trimmedReply = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let caption = explicitCaption ?? (trimmedReply.isEmpty ? prompt : trimmedReply)
+        // Missing arguments must never cause the original conversation to be sent as a drawing prompt.
+        let explicitCaption = (call.arguments["caption"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let caption = explicitCaption ?? streamedText
+        guard let prompt = (call.arguments["prompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !prompt.isEmpty, !caption.isEmpty,
+              call.arguments["caption"] == nil || explicitCaption != nil,
+              call.arguments["use_input_images"] == nil || call.arguments["use_input_images"] is Bool else {
+            throw QwenImageToolError.invalidArguments
+        }
         let useRefs = (call.arguments["use_input_images"] as? Bool) ?? false
+        // Tool calls cannot authorize forwarding chat attachments to a different destination.
+        if useRefs && !cfg.imagesUseChatDestination {
+            throw QwenImageToolError.differentDestination
+        }
         let refImages = useRefs ? collectReferenceImages(from: fullMessages) : []
         let rawBytes = try imageExecutor(cfg, prompt, refImages)
         guard let stored = images.store(data: rawBytes) else {
@@ -1343,7 +952,6 @@ final class QwenBridgeOrchestrator {
 
     private func handleImageToolCall(
         _ call: QwenToolCall,
-        replyText: String,
         fullMessages: [QwenMessage],
         config cfg: QwenBridgeConfig,
         sessionID: String,
@@ -1351,7 +959,7 @@ final class QwenBridgeOrchestrator {
         continueURL: String
     ) -> QwenHTTPResponse {
         do {
-            let prepared = try generateImageForToolCall(call, replyText: replyText, fullMessages: fullMessages, config: cfg)
+            let prepared = try generateImageForToolCall(call, fullMessages: fullMessages, config: cfg)
             let assistantParts: [QwenMessagePart] = [.text(prepared.caption), .imageRef(id: prepared.stored.id, mime: prepared.stored.mime)]
             sessions.remember(sessionID: sessionID, messages: fullMessages + [QwenMessage(role: "assistant", parts: assistantParts)])
             let sse = QwenProtocol.buildSiriImageSSE(
@@ -1366,18 +974,9 @@ final class QwenBridgeOrchestrator {
                 resumed: resumed
             )
             return .sse(sse)
-        } catch QwenImageToolError.unsupportedImage {
-            let errSSE = QwenProtocol.buildSiriTextSSE(
-                answer: "画图失败：返回的图片格式不受支持或体积超过限制（仅支持 PNG / JPEG / WebP）。",
-                summary: "画图失败",
-                continueURL: continueURL,
-                sessionID: sessionID,
-                resumed: resumed
-            )
-            return .sse(errSSE)
         } catch {
             let errSSE = QwenProtocol.buildSiriTextSSE(
-                answer: "画图失败：\n\(error.localizedDescription)",
+                answer: "画图失败：\n\(QwenImageToolError.message(for: error))",
                 summary: "画图失败",
                 continueURL: continueURL,
                 sessionID: sessionID,
@@ -1443,21 +1042,40 @@ final class QwenBridgeTLSServer {
         self.orchestrator = orchestrator
     }
 
-    func start(port: UInt16, bindIPv6: Bool = false) throws {
-        let v4 = try makeListener(host: "127.0.0.1", port: port)
-        listeners.append(v4)
-        boundPort = try startListenerAndWaitReady(v4)
-        if bindIPv6 && boundPort > 0 {
-            if let v6 = try? makeListener(host: "::1", port: boundPort) {
-                _ = try? startListenerAndWaitReady(v6)
+    private let stateLock = NSLock()
+    private var accepting = false
+    private var listenerFailed = false
+    var onListenerFailure: (() -> Void)?
+
+    // macOS requires privilege to bind a specific loopback address on 443. Never start an
+    // NWConnection while privileged, even if a client connects during listener setup.
+    func start(port: UInt16, bindIPv6: Bool = false, beforeServing: () throws -> Void = {}) throws {
+        do {
+            let v4 = try makeListener(host: "127.0.0.1", port: port)
+            listeners.append(v4)
+            boundPort = try startListenerAndWaitReady(v4)
+            if bindIPv6 {
+                let v6 = try makeListener(host: "::1", port: boundPort)
                 listeners.append(v6)
+                _ = try startListenerAndWaitReady(v6)
             }
+            try beforeServing()
+            guard getuid() != 0, geteuid() != 0 else { throw QwenCredentialError.identity }
+            try stateLock.withLock {
+                guard !listenerFailed else { throw QwenCredentialError.transfer }
+                accepting = true
+            }
+        } catch {
+            stop()
+            throw error
         }
     }
 
     func stop() {
-        for l in listeners { l.cancel() }
+        stateLock.withLock { accepting = false }
+        for listener in listeners { listener.cancel() }
         listeners.removeAll()
+        boundPort = 0
     }
 
     private func makeListener(host: String, port: UInt16) throws -> NWListener {
@@ -1470,12 +1088,17 @@ final class QwenBridgeTLSServer {
         sec_protocol_options_add_tls_application_protocol(tlsOpts.securityProtocolOptions, "http/1.1")
 
         let params = NWParameters(tls: tlsOpts)
+        params.requiredInterfaceType = .loopback
         params.allowLocalEndpointReuse = true
         let endpointPort: NWEndpoint.Port = (port == 0) ? .any : (NWEndpoint.Port(rawValue: port) ?? .any)
         params.requiredLocalEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: endpointPort)
         let listener = try NWListener(using: params)
         listener.newConnectionHandler = { [weak self] conn in
-            self?.handleConnection(conn)
+            guard let self, self.stateLock.withLock({ self.accepting }), getuid() != 0, geteuid() != 0 else {
+                conn.cancel()
+                return
+            }
+            self.handleConnection(conn)
         }
         return listener
     }
@@ -1487,7 +1110,7 @@ final class QwenBridgeTLSServer {
         var signaled = false
         let lock = NSLock()
 
-        listener.stateUpdateHandler = { state in
+        listener.stateUpdateHandler = { [weak self] state in
             lock.lock()
             let already = signaled
             switch state {
@@ -1497,10 +1120,19 @@ final class QwenBridgeTLSServer {
                 lock.unlock()
                 if !already { sem.signal() }
             case .failed(let err):
-                startError = err
+                if !already { startError = err }
                 signaled = true
                 lock.unlock()
-                if !already { sem.signal() }
+                if !already {
+                    sem.signal()
+                } else if let self {
+                    let wasActive = self.stateLock.withLock {
+                        self.listenerFailed = true
+                        defer { self.accepting = false }
+                        return self.accepting
+                    }
+                    if wasActive { self.onListenerFailure?() }
+                }
             default:
                 lock.unlock()
             }
