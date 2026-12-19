@@ -23,6 +23,9 @@ jobs:
           ref: ${{ inputs.revision || github.sha }}
           persist-credentials: false
 
+      - name: Test upstream sync in disposable repositories
+        run: bash Tests/SyncUpstream.sh
+
       - name: Test, build and package Universal 2
         env:
           SKIP_DMG_LAYOUT: "1"
