@@ -10,7 +10,8 @@ func expect(_ cond: Bool, _ msg: String) {
 }
 
 func test(_ name: String, _ body: () -> Void) {
-    body()
+    // The base fixtures assert Chinese copy, even on English-language runners.
+    AppLanguageManager.withLanguage(.zhHans, body)
     passed += 1
     print("PASS: \(name)")
 }

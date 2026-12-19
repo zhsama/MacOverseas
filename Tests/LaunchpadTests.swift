@@ -9,6 +9,8 @@ import QuartzCore
         NSApp.setActivationPolicy(.accessory)
         let suite = "MacOverseas.OfficialTest." + UUID().uuidString
         let prefs = UserDefaults(suiteName: suite)!
+        // Start the language cycle at the same point regardless of the host locale.
+        AppLanguageManager.apply(preference: .zhHans, defaults: prefs)
         let board = NSPasteboard.withUniqueName()
         defer {
             board.releaseGlobally()
