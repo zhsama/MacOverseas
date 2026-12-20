@@ -7,6 +7,8 @@ old=$(git rev-parse "refs/remotes/origin/$branch")
 mirror=$(git rev-parse refs/remotes/origin/main)
 target=$(git rev-parse refs/remotes/upstream/main)
 
+printf 'Upstream main: %s\nFork main: %s\nPrivacy branch: %s\n' "$target" "$mirror" "$old"
+
 fail() {
   echo "::error::$1" >&2
   echo "$1" >> "$GITHUB_STEP_SUMMARY"
@@ -37,7 +39,7 @@ echo "Verified the CI signing key." >> "$GITHUB_STEP_SUMMARY"
 
 # A previous run may have updated the mirror and then failed during rebase.
 if git merge-base --is-ancestor "$target" "$old"; then
-  echo "Privacy branch is up to date." >> "$GITHUB_STEP_SUMMARY"
+  echo "Privacy branch is up to date." | tee -a "$GITHUB_STEP_SUMMARY"
   exit 0
 fi
 
