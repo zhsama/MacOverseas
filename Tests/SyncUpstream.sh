@@ -73,8 +73,15 @@ expect_failure() {
 
 runjob "$root"
 test "$(tip "$branch")" = "$old"
+test "$(cat "$GITHUB_OUTPUT")" = "revision=$old"
+echo "PASS retry an unpublished build without replaying any commits"
+
+git tag "privacy-${old:0:12}" "$old"
+git push -q origin "refs/tags/privacy-${old:0:12}"
+runjob "$root"
+test "$(tip "$branch")" = "$old"
 test ! -s "$GITHUB_OUTPUT"
-echo "PASS no changes skip packaging"
+echo "PASS an already published revision skips packaging"
 
 git switch -q main
 echo fresh >extra

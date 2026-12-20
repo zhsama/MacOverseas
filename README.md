@@ -11,6 +11,9 @@
   <b>简体中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.en.md">English</a>
 </p>
 
+**[隐私修复版](https://github.com/zhsama/MacOverseas/releases/latest)** · [DMG](https://github.com/zhsama/MacOverseas/releases/latest/download/MacOverseas-privacy.dmg) · [ZIP](https://github.com/zhsama/MacOverseas/releases/latest/download/MacOverseas-privacy.zip) · [校验值](https://github.com/zhsama/MacOverseas/releases/latest/download/SHA256.txt)<br>
+<sub>下方蓝色按钮下载上游原版。</sub>
+
 **原生 macOS 跨区 Apple 生态体检与解锁启动台。**  
 <sub>Native macOS unlock tool to diagnose &amp; **unlock** Apple Intelligence, ChatGPT Extension, Siri Any-Model Bridge, Apple News, Global Maps &amp; iCloud+ Private Relay.</sub>
 

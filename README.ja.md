@@ -11,6 +11,9 @@
   <a href="README.md">简体中文</a> · <b>日本語</b> · <a href="README.en.md">English</a>
 </p>
 
+**[プライバシー修正版](https://github.com/zhsama/MacOverseas/releases/latest)** · [DMG](https://github.com/zhsama/MacOverseas/releases/latest/download/MacOverseas-privacy.dmg) · [ZIP](https://github.com/zhsama/MacOverseas/releases/latest/download/MacOverseas-privacy.zip) · [チェックサム](https://github.com/zhsama/MacOverseas/releases/latest/download/SHA256.txt)<br>
+<sub>下の青いボタンは上流版のダウンロードです。</sub>
+
 **Mac 向けのネイティブ Apple クロスリージョン診断＆海外機能アンロックランチャー。**  
 <sub>Native macOS unlock tool to diagnose &amp; **unlock** Apple Intelligence, ChatGPT Extension, Siri Any-Model Bridge, Apple News, Global Maps &amp; iCloud+ Private Relay.</sub>
 

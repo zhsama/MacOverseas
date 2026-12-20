@@ -40,6 +40,11 @@ echo "Verified the CI signing key." >> "$GITHUB_STEP_SUMMARY"
 # A previous run may have updated the mirror and then failed during rebase.
 if git merge-base --is-ancestor "$target" "$old"; then
   echo "Privacy branch is up to date." | tee -a "$GITHUB_STEP_SUMMARY"
+  # A package can fail after a successful push. The full checkout includes all release tags.
+  if ! git show-ref --verify --quiet "refs/tags/privacy-${old:0:12}"; then
+    echo "No release for this revision. Retrying the build." | tee -a "$GITHUB_STEP_SUMMARY"
+    echo "revision=$old" >> "$GITHUB_OUTPUT"
+  fi
   exit 0
 fi
 

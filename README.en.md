@@ -11,6 +11,9 @@
   <a href="README.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <b>English</b>
 </p>
 
+**[Privacy fork](https://github.com/zhsama/MacOverseas/releases/latest)** · [DMG](https://github.com/zhsama/MacOverseas/releases/latest/download/MacOverseas-privacy.dmg) · [ZIP](https://github.com/zhsama/MacOverseas/releases/latest/download/MacOverseas-privacy.zip) · [Checksums](https://github.com/zhsama/MacOverseas/releases/latest/download/SHA256.txt)<br>
+<sub>The blue button below downloads the upstream build.</sub>
+
 **Native macOS cross-region Apple ecosystem diagnostics & unlock launchpad.**
 
 Read-only & password-free on launch · Built-in location & region engine · Native Liquid Glass UI · 简体中文 / 日本語 / English  
