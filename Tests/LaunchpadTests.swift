@@ -1317,10 +1317,10 @@ import QuartzCore
         lockedOfficialURLField!.stringValue = "https://different.invalid/v1"
         lockedOfficialURLField!.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: lockedOfficialURLField))
         precondition(firstKey.stringValue.isEmpty, "editing a custom destination must discard the previous key")
-        let format = collectSubviews(of: NSPopUpButton.self, inside: app.overlay!.body).first { $0.itemTitles.contains("Google Gemini") && $0.itemTitles.contains("OpenAI Responses") }!
+        let apiFormatPicker = collectSubviews(of: NSPopUpButton.self, inside: app.overlay!.body).first { $0.itemTitles.contains("Google Gemini") && $0.itemTitles.contains("OpenAI Responses") }!
         firstKey.stringValue = "format-draft"
-        format.selectItem(withTitle: "Google Gemini")
-        _ = format.sendAction(format.action, to: format.target)
+        apiFormatPicker.selectItem(withTitle: "Google Gemini")
+        _ = apiFormatPicker.sendAction(apiFormatPicker.action, to: apiFormatPicker.target)
         precondition(firstKey.stringValue.isEmpty, "a format switch may change the effective endpoint")
         firstKey.stringValue = "discard-on-close"
         firstKey.delegate?.controlTextDidEndEditing?(Notification(name: NSControl.textDidEndEditingNotification, object: firstKey))
