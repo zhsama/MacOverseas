@@ -1,6 +1,3 @@
-> [!IMPORTANT]
-> **The Qwen Bridge (Any AI for Siri) is still in public beta.** Please report bugs via [Issues](https://github.com/yushu-ing/MacOverseas/issues); code fixes are welcome as [PRs](https://github.com/yushu-ing/MacOverseas/pulls). Spam or low-effort PRs will be blocked.
-
 <div align="center">
 
 <img src="assets/icon.png" alt="MacOverseas (Mac解锁助手) — macOS Apple Ecosystem Unlock App Icon" width="96" />
@@ -23,16 +20,16 @@ Universal 2 (Apple Silicon & Intel) · Requires macOS 13+ (Liquid Glass enabled 
 <p>
   <img src="https://img.shields.io/badge/macOS-13%2B%20%7C%20Liquid%20Glass%2026%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%26%20Intel-2563EB?style=flat-square" alt="Universal 2" />
-  <img src="https://img.shields.io/badge/Version-v1.3.1-EA580C?style=flat-square" alt="Version v1.3.1" />
+  <img src="https://img.shields.io/badge/Version-v1.3.4-EA580C?style=flat-square" alt="Version v1.3.4" />
   <img src="https://img.shields.io/badge/Languages-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20English-7C3AED?style=flat-square" alt="Languages 简体中文 | 日本語 | English" />
   <img src="https://img.shields.io/badge/License-GPL--3.0%20%2F%20Apache--2.0-16A34A?style=flat-square" alt="License GPL-3.0 / Apache-2.0" />
 </p>
 
 <p>
-  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.1/MacOverseas-1.3.1-macOS-Universal.dmg"><img src="assets/btn-download-en.png" alt="Download Latest Release v1.3.1 (Universal 2 DMG)" width="368" /></a>
+  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.4/MacOverseas-1.3.4-macOS-Universal.dmg"><img src="assets/btn-download-en.png" alt="Download Latest Release v1.3.4 (Universal 2 DMG)" width="368" /></a>
 </p>
 
-[📦 All Releases / ZIP](https://github.com/yushu-ing/MacOverseas/releases) · [🌍 Who Is It For?](#who-is-macoverseas-for) · [✨ 8 Scenarios](#8-launchpad-scenarios--one-click-restore) · [🚀 Quick Start](#quick-start) · [🛡 Permissions & Privacy](#permissions-risks-and-privacy) · [💬 Feedback](#feedback-and-community)
+[📦 All Releases / ZIP](https://github.com/yushu-ing/MacOverseas/releases) · [🌐 Web Guide](https://yushu-ing.github.io/MacOverseas/) · [🌍 Who Is It For?](#who-is-macoverseas-for) · [✨ 8 Scenarios](#8-launchpad-scenarios--one-click-restore) · [🚀 Quick Start](#quick-start) · [🛡 Permissions & Privacy](#permissions-risks-and-privacy) · [💬 Feedback](#feedback-and-community)
 
 <p>
   <a href="https://yushu.ing"><picture><source
@@ -80,16 +77,16 @@ Universal 2 (Apple Silicon & Intel) · Requires macOS 13+ (Liquid Glass enabled 
 <table>
   <tr>
     <td align="center" width="33%">
+      <img src="assets/preview-qwenbridge.png" alt="Any AI for Siri: Zero-SIP bridge connecting Siri to Claude, DeepSeek, GPT, and Gemini" width="100%" /><br />
+      <sub><b>Any AI for Siri (No SIP · 27.3+)</b><br />Claude · DeepSeek · GPT · Gemini &amp; Image</sub>
+    </td>
+    <td align="center" width="33%">
       <img src="assets/preview-purity.png" alt="6-axis network purity diagnostics and Apple CDN 13% stall fix" width="100%" /><br />
       <sub><b>6-Axis Network Purity (⌘K)</b><br />Egress consistency · Leak check · 13% stall fix</sub>
     </td>
     <td align="center" width="33%">
       <img src="assets/preview-rollback.png" alt="Safe Restore and macOS update preparation" width="100%" /><br />
-      <sub><b>Safe Restore &amp; Update Prep (⌘0)</b><br />Restore location/country code · Remove kext</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="assets/preview-macgps.png" alt="MacGPS toolbar integration card" width="100%" /><br />
-      <sub><b>MacGPS Integration (⌘L)</b><br />Free map pinning · Shared restore backup</sub>
+      <sub><b>Safe Restore &amp; Update Prep (⌘0)</b><br />Restore location/country · Remove bridge/kext</sub>
     </td>
   </tr>
 </table>
@@ -121,7 +118,7 @@ Stop disabling SIP just to open Apple News or Global Maps, and stop breaking Sir
 
 ## Quick Start
 
-1. Download the latest `MacOverseas-1.3.1-macOS-Universal.dmg` using the button above (or grab the `.zip` + SHA-256 checksums on **[Releases](https://github.com/yushu-ing/MacOverseas/releases)**) and drag the app into `Applications`.
+1. Download the latest `MacOverseas-1.3.4-macOS-Universal.dmg` using the button above (or grab the `.zip` + SHA-256 checksums on **[Releases](https://github.com/yushu-ing/MacOverseas/releases)**) and drag the app into `Applications`.
 2. Approve first launch using the Gatekeeper steps above. MacOverseas immediately runs a **password-free, read-only check** showing your hardware region (`CH/A` / spoofed / overseas), macOS compatibility, 6-axis network purity, and status of all 8 tiles.
 3. **Switching Languages:** MacOverseas automatically follows your macOS language (defaulting to **English** for all non-Chinese/Japanese locales). Click the **`EN` / `中文` / `日本語`** globe pill in the topbar to hot-switch languages without restarting, or right-click / open **`…`** to return to **Follow System**.
 4. **Unlocking Apple News / Global Maps / Spotlight & Weather (Zero SIP):** Just click the tile and follow the one-click region/location prompt — no SIP changes, no kexts, and your macOS UI stays in your language.
@@ -140,7 +137,7 @@ Stop disabling SIP just to open Apple News or Global Maps, and stop breaking Sir
 ## Frequently Asked Questions (FAQ)
 
 <details>
-<summary>Click to expand: Troubleshooting, research notes & safety FAQ (No-CN-phone sign-in / Why native ChatGPT can't be swapped zero-SIP yet & call for contributors / Apple News "Feed Unavailable" / ChatGPT sign-in / Overseas & Japan Mac safety / "Details…" missing / Legacy uchg unlock failure / External SSD / Warranty / Timezone / macOS updates)</summary>
+<summary>Click to expand: Troubleshooting, research notes & safety FAQ (No-CN-phone sign-in / Why native ChatGPT can't be swapped zero-SIP yet & call for contributors / Apple News "Feed Unavailable" / ChatGPT sign-in / Does rebooting reset it / Overseas & Japan Mac safety / "Details…" missing / Legacy uchg unlock failure / External SSD / Warranty / Timezone / macOS updates)</summary>
 
 - **Can I use "Any AI for Siri" without a China Mainland (`+86`) phone number? And how can overseas Macs try it right now?**  
   - The extension keeps its Qwen name. The bridge handles authorization, account labels and locally generated images on this Mac. It rejects external tokens, official Qwen sign-in and other image URLs. Disable the bridge to use official sign-in. These rules cover only requests reaching the bridge. Other system and app connections are outside its control.
@@ -156,6 +153,8 @@ Stop disabling SIP just to open Apple News or Global Maps, and stop breaking Sir
   Opening without "not supported in your current region" confirms the region unlock succeeded; `Feed Unavailable` usually means split-routing missed the CloudKit gateway (`com.apple.news.public`) or a News API endpoint. Check in order: (1) temporarily switch your proxy to **Global** with a **US / GB / CA / AU** node and quit/reopen News (`⌘Q`) to separate rule issues from node issues; (2) in rule mode (Clash / Surge / Shadowrocket / OpenWrt PassWall), pin **`DOMAIN,gateway.icloud.com`** (exact host only — never touches `*.icloud.com.cn` or heavy iCloud Drive/Photos blobs), **`ls.apple.com`**, **`news-edge.apple.com`**, **`news-todayconfig-edge.apple.com`**, **`news-client.apple.com`**, **`news-client-search.apple.com`**, **`news-events.apple.com`**, **`news-sports-events.apple.com`**, **`news-assets.apple.com`**, **`news.apple.com`**, and **`apple.news`** above all `Apple DIRECT` / `geosite:apple-cn` / `GEOIP,CN` rules; (3) if using a China iCloud (`iCloud=CN`) with a US App Store account, test both **Today** and **News+** (paid **News+** requires an active US/GB/CA/AU subscription, and toggling off News under **System Settings → Apple Account → iCloud** avoids CN CloudKit sync conflicts); (4) if it persists, quit News, clear `~/Library/Containers/com.apple.news/Data/Library/Caches/`, or try a cleaner residential/native US node.
 - **ChatGPT Extension opens the browser and signs in, but System Settings says "Unable to sign in: There was a problem signing in to your account"?**  
   Your browser uses the system HTTP proxy so web login succeeds, whereas System Settings completes the OAuth callback via a background extension daemon that ignores ordinary HTTP proxy settings. Try in order: (1) pick a clean **US / JP / SG** node and temporarily enable **Global + TUN / Enhanced Mode**; (2) temporarily set **Safari** as default browser and turn off **iCloud Private Relay** and any legacy Apple MITM; (3) completely quit System Settings (`⌘Q`), reopen, and sign in again (if still rate-limited, check **`Purity` (`⌘K`)** and switch to a cleaner node; switch back to Rule mode once linked); (4) if you don't need an account, anonymous "Use ChatGPT" mode works without signing in.
+- **Do I have to redo everything after rebooting my Mac? Why do tiles turn orange or Maps revert to China Maps after a restart?**  
+  **No reinstall or re-unlock is needed.** Your simulated location, `countryd` lock, system region, China `RegionSpoof` kext, and zero-SIP Qwen Bridge all persist across normal reboots via system preferences and LaunchDaemons. If tiles turn orange or proxy-based features stop working right after a reboot, check three things: (1) **Proxy / TUN auto-start** — Clash Verge (without Service Mode), FlClash, and Mac Shadowrocket often disconnect or disable TUN after a restart; enable Launch at Login + Service Mode (or reconnect TUN manually) and click **Recheck**; (2) **Boot-window Maps cache overwrite** — if macOS `geod` connects to a China network before your proxy/TUN comes up, it can overwrite Maps cache back to AutoNavi; once TUN is active, click **Reset Maps Cache** (no password) in MacOverseas to switch right back; (3) **Background Items** — ensure related background items were not toggled off in **System Settings → General → Login Items & Extensions → Allow in the Background** (for China `CH/A` Macs whose region code still reverts after reboot, check `/var/log/region-kext.log` or share a redacted diagnostic report).
 - **On an overseas / Japan / EU / US Mac, does installing MacOverseas change SIP, install a kext, or run a root background daemon?**  
   **No.** Launch and all diagnostics are 100% read-only, zero-`sudo`, and register zero background daemons. `RegionSpoof.kext` and `csrutil enable --without kext` are **strictly limited to China Mainland (`CH/A`) Macs** when explicitly clicking the Apple Intelligence unlock — non-China Macs never touch SIP or install any kext (even switching Apple News / Spotlight system region is password-free). You can also inspect the full open-source code and build locally with `bash build.sh`.
 - **I don't see "Some system software requires your attention → Details…" or an "Allow" button in Privacy & Security?**  
@@ -200,7 +199,7 @@ Stop disabling SIP just to open Apple News or Global Maps, and stop breaking Sir
 ### 3. Network Requests & Privacy
 
 - Zero telemetry, zero analytics SDKs, zero ads; no personal information is collected or uploaded.
-- During read-only diagnostics, MacOverseas sends read-only requests solely to: `api.github.com` / `github.com` (reachability & star count), public Apple probe hosts (`ls.apple.com`, `guzzoni.apple.com`, `gs-loc.apple.com`, `apple-relay.*`, `mask-api.icloud.com`, `updates.cdn-apple.com`), `chatgpt.com/cdn-cgi/trace`, and `my.ippure.com` (falls back to `ipinfo.io` if unreachable) to compute egress purity.
+- During read-only diagnostics, MacOverseas sends read-only requests solely to: `api.github.com` / `github.com` (reachability & star count), public Apple probe hosts (`ls.apple.com`, `guzzoni.apple.com`, `gs-loc.apple.com`, `apple-relay.*`, `mask-api.icloud.com`, `updates.cdn-apple.com`), `cp4.cloudflare.com` (DNS-only Fake-IP check), `chatgpt.com/cdn-cgi/trace`, and `my.ippure.com` (falls back to `ipinfo.io` if unreachable) to compute egress purity.
 - Model refresh and connection tests use the key entered for that action without saving it. Chat, writing and vision requests go only to the selected endpoint. OpenAI uses `https://api.openai.com/v1` with `store: false`. [OpenAI retention policies](https://developers.openai.com/api/docs/guides/your-data) still apply. The bridge rejects redirects, unknown requests and disabled features without falling back to Qwen.
 - A separate image provider requires its own key and receives image prompts. Reference images stay with the chat provider. The bridge accepts inline image data and refuses downloads from returned URLs.
 - Full public IPs are compared strictly in memory, immediately masked to `a.b.*.*`, and discarded. Neither the UI, exported diagnostic reports, nor AI prompts ever contain full IPs, raw coordinates, passwords, API keys, or proxy subscription URLs (ASN/ISP/city are also hidden for `CN` or direct local broadband egress).
@@ -227,8 +226,33 @@ After building, copy `dist/Mac解锁助手.app` into `/Applications` to run the 
 To verify a downloaded Release artifact:
 
 ```sh
-shasum -a 256 MacOverseas-1.3.1-macOS-Universal.dmg
+shasum -a 256 MacOverseas-1.3.4-macOS-Universal.dmg
 ```
+
+</details>
+
+<details>
+<summary>Use-Case Index &amp; Comparison with Single-Purpose Tools (incl. llms.txt)</summary>
+
+### Common Problems Solved
+
+- **Enable Apple Intelligence & ChatGPT Extension on China Mainland (`CH/A`) Apple Silicon Macs:** Guided narrow `csrutil enable --without kext` flow (not full SIP disable) with SHA-256-pinned `RegionSpoof`, overseas location lock, and TUN/PCC diagnostics.
+- **Connect Siri & Writing Tools to Any LLM Without Disabling SIP (macOS 27.3+):** Zero-SIP Qwen-track bridge streaming **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic API** into Siri — with 1-click **Instant Local Sign-In** (no China `+86` phone needed) and a domain-constrained local CA (`nameConstraints`).
+- **Unlock Apple News & News+, Global 3D Apple Maps (Look Around), Spotlight, International Weather, iCloud+ Private Relay & TV+ Without Touching SIP:** Works on both Apple Silicon and Intel Macs worldwide while keeping your native macOS UI language, including fixes for Apple News `Feed Unavailable` and China AutoNavi map locks.
+- **Fix Apple Intelligence Downloads Stuck at 13% & Proxy Split-Routing:** Built-in 6-axis Purity check (`⌘K`) with one-click `DOMAIN-SUFFIX,cdn-apple.com,DIRECT` direct rule, plus redacted `Fix with AI` (`⇧⌘P`) handoff for Clash Verge/Mihomo, Surge, Shadowrocket, and OpenWrt.
+- **Safe Rollback Before macOS Upgrades:** One-click `Restore` (`⌘0`) reverts location/`countryd`, map caches, bridge, or optional kext cleanly while sharing the original backup with [MacGPS](https://github.com/chuupiAye/macgps).
+
+### Comparison With Related Open-Source Tools
+
+| Tool | Scope | Interface | SIP Requirement | Diagnostics & Rollback |
+|---|---|---|---|---|
+| **MacOverseas** | All-in-one 8 scenarios (Apple Intelligence, Any AI for Siri, Apple News, Global Maps, Spotlight, Private Relay, TV+) | Native Swift/AppKit GUI (Liquid Glass · EN / 中文 / 日本語) | **Zero SIP** for 7/8 scenarios; narrow `--without kext` only for `CH/A` Apple Intelligence | Zero-`sudo` startup diagnostics, 6-axis purity, 13% stall rescue, 1-click Restore (`⌘0`), AI handoff (`⇧⌘P`) |
+| `SkyBlue997/enableMacosAI` | China `CH/A` region-code spoof (`RegionSpoof.kext`) | CLI script | Requires `--without kext` | Focused region unlock; bundled inside MacOverseas with build-time SHA-256 verification |
+| `SirilLM/siri-llm` | macOS 27.3 Qwen Siri → custom LLM proxy | Script / manual setup | Zero SIP | MacOverseas builds on its SSE wire reference with native GUI, `nameConstraints` CA, and no-`+86` local sign-in |
+| `chuupiAye/macgps` | Interactive map pinning, GCJ-02 correction & map link parser | Native macOS GUI | Zero SIP | Complementary companion app (`⌘L`) sharing `/var/db/mac-location-preferences-probe/` backup |
+| Legacy `wloc` HTTPS MITM scripts | Older Apple Maps / News unlock via MITM certs | Proxy scripts | Zero SIP | Often breaks Siri & Private Cloud Compute via cert pinning; MacOverseas detects and warns about it |
+
+> Machine-readable documentation for AI discovery & reviewers: [llms.txt](https://yushu-ing.github.io/MacOverseas/llms.txt) · Interactive Web Guide: [yushu-ing.github.io/MacOverseas](https://yushu-ing.github.io/MacOverseas/)
 
 </details>
 

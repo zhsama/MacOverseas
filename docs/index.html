@@ -3,9 +3,106 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mac解锁助手（MacOverseas v1.3）· 大陆 Mac 解锁外区生态一站式指南</title>
-  <meta name="description" content="专为中国大陆 Mac 用户打造的外区生态解锁助手与交互式路线图（Mac unlock tool for macOS）：一键体检并解锁 Apple Intelligence、ChatGPT 扩展、Apple News、国际版苹果地图 3D、Spotlight、iCloud+ Private Relay、TV+/Books/Podcasts/Music 与安全回退。" />
-  <meta name="keywords" content="Mac解锁助手,MacOverseas,Mac unlock,macOS unlock,unlock Apple Intelligence,unlock ChatGPT Siri,Apple News,Mac外区生态" />
+  <title>Mac解锁助手（MacOverseas v1.3）· 原生 macOS 跨区解锁与 Siri 任意大模型指南</title>
+  <meta name="description" content="专为 macOS 用户打造的跨区 Apple 生态体检与解锁启动台（Mac unlock tool for macOS）：一键解锁 Apple Intelligence、ChatGPT 扩展、macOS 27.3+ 免关 SIP Siri 接 Claude/DeepSeek/GPT/Gemini、Apple News、国际版苹果地图 3D、Spotlight、iCloud+ Private Relay、TV+ 与安全回退。" />
+  <meta name="keywords" content="Mac解锁助手,MacOverseas,Mac unlock,macOS unlock,unlock Apple Intelligence,unlock ChatGPT Siri,Siri Claude,Siri DeepSeek,Siri Gemini,Qwen Bridge,Apple News,Apple Maps,iCloud Private Relay,Liquid Glass,Mac外区生态" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Mac解锁助手（MacOverseas）· 原生 macOS 跨区解锁与 Siri 任意大模型" />
+  <meta property="og:description" content="免密码只读体检 · 解锁 Apple 智能 / Siri 接 Claude·DeepSeek·GPT·Gemini / Apple News / 国际版地图 / 私密代理 · Liquid Glass 原生质感" />
+  <meta property="og:url" content="https://yushu-ing.github.io/MacOverseas/" />
+  <meta property="og:image" content="https://raw.githubusercontent.com/yushu-ing/MacOverseas/main/assets/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Mac解锁助手（MacOverseas）· macOS Apple Ecosystem Unlock Launchpad" />
+  <meta name="twitter:description" content="Unlock Apple Intelligence, Any AI for Siri (Claude/DeepSeek/GPT/Gemini), Apple News, Global Maps & iCloud+ Private Relay on macOS." />
+  <meta name="twitter:image" content="https://raw.githubusercontent.com/yushu-ing/MacOverseas/main/assets/social-preview.png" />
+  <link rel="canonical" href="https://yushu-ing.github.io/MacOverseas/" />
+  <link rel="alternate" type="text/plain" title="MacOverseas LLM Documentation (llms.txt)" href="https://yushu-ing.github.io/MacOverseas/llms.txt" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Mac解锁助手 (MacOverseas)",
+        "alternateName": ["MacOverseas", "Mac解锁助手"],
+        "description": "Free, open-source native Swift/AppKit macOS cross-region Apple ecosystem diagnostics and unlock launchpad: unlock Apple Intelligence, ChatGPT Extension, zero-SIP Siri Any-Model Bridge (Claude/DeepSeek/GPT/Gemini), Apple News, Global 3D Apple Maps, Spotlight, iCloud+ Private Relay, and TV+ with 6-axis network purity diagnostics and one-click rollback.",
+        "url": "https://yushu-ing.github.io/MacOverseas/",
+        "downloadUrl": "https://github.com/yushu-ing/MacOverseas/releases/latest",
+        "codeRepository": "https://github.com/yushu-ing/MacOverseas",
+        "softwareVersion": "1.3.4",
+        "operatingSystem": "macOS 13.0 or later (Liquid Glass on macOS 26+)",
+        "applicationCategory": "UtilitiesApplication",
+        "inLanguage": ["zh-CN", "ja", "en"],
+        "license": "https://github.com/yushu-ing/MacOverseas/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Organization",
+          "name": "宇数工作室 (Yushu Studio)",
+          "url": "https://yushu.ing"
+        },
+        "image": "https://raw.githubusercontent.com/yushu-ing/MacOverseas/main/assets/social-preview.png",
+        "featureList": [
+          "Password-free read-only startup diagnostics for macOS hardware region, eligibilityd, countryd, and proxy status",
+          "Zero-SIP Siri Any-Model Bridge on macOS 27.3+ connecting Siri to Claude, DeepSeek, GPT, Gemini, and custom OpenAI/Anthropic LLMs without a +86 phone number",
+          "Built-in RegionSpoof (enableMacosAI) unlock for China Mainland CH/A Apple Silicon Macs to enable Apple Intelligence and ChatGPT Extension",
+          "Zero-SIP unlock for Apple News & News+, Global 3D Apple Maps (Look Around), Spotlight & International Weather, iCloud+ Private Relay, and Apple TV+",
+          "6-axis network purity scoring and one-click CDN direct rule to fix Apple Intelligence model downloads stuck at 13%",
+          "One-click safe rollback (Restore) before macOS upgrades and redacted multi-AI handoff prompts"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "国行 Mac（CH/A）怎么开启 Apple 智能（Apple Intelligence）和 ChatGPT 扩展？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "在 Apple Silicon（M 系列）且运行 macOS 15.1+（中文/日语界面 15.4+）的国行 Mac 上，可通过 Mac解锁助手（MacOverseas）按内置引导在恢复模式执行 csrutil enable --without kext（仅放开第三方内核扩展，不关全套 SIP），再一键安装内置 SHA-256 校验的国行区码解锁（RegionSpoof）并配合海外定位、外区 Apple Account 与 TUN 代理即可启用。Intel Mac 因苹果硬件限制不支持 Apple 智能，但可免关 SIP 使用 Apple News 与国际地图等其余 5 项功能。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "如何在不关闭 SIP 的情况下把 macOS 27.3 Siri 接入 Claude、DeepSeek、GPT 或 Gemini 等任意大模型？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "在 Apple Silicon 且运行 macOS 27.3+ 国区千问轨的 Mac 上，打开 Mac解锁助手（MacOverseas）的「Siri 使用任何模型」卡片即可启用免关 SIP 本地桥接，将 Siri 与写作工具实时 SSE 流式接入 Claude、DeepSeek、GPT、Gemini 或任意自定义 OpenAI/Anthropic 兼容大模型；无中国大陆 +86 手机号也可使用内置的「免手机号一键本地快捷授权」。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can MacOverseas unlock Apple News, Global 3D Apple Maps, and iCloud+ Private Relay without disabling SIP?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Unlocking Apple News & News+, Global 3D Apple Maps (Look Around, removing AutoNavi lock), Spotlight & International Weather, iCloud+ Private Relay, Apple TV+/Media, and Any AI for Siri requires zero SIP changes and installs no kernel extensions. Non-China Macs never touch SIP or kexts."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How to fix Apple Intelligence model download stuck at 13% on macOS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Apple Intelligence downloads often stall at 13% when updates.cdn-apple.com is routed through a slow overseas proxy. Open MacOverseas Purity diagnostics (⌘K) to detect CDN routing and copy the one-click DOMAIN-SUFFIX,cdn-apple.com,DIRECT proxy rule."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does MacOverseas persist after reboot and support safe rollback before macOS updates?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Applied overseas location, countryd locks, region spoof, and Qwen Bridge persist across reboots. Before major macOS or Beta updates, click Restore (⌘0) to revert location/countryd from the original backup in /var/db/mac-location-preferences-probe/ (shared with MacGPS) and cleanly remove optional bridge or kext components."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="stylesheet" href="./style.css" />

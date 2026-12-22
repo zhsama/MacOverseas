@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 QQ 频道快速交流（推荐 · 方便贴图排障）
+    url: https://github.com/yushu-ing/.github/blob/main/profile/QQ.md
+    about: 小宇黑科技 · 频道号 XiaoyuBoi001（日常使用答疑响应最快）
+  - name: 📖 常见问题 FAQ（先查高频排障）
+    url: https://github.com/yushu-ing/MacOverseas#常见问题faq
+    about: 覆盖首次打开拦截、Apple News Feed Unavailable、ChatGPT 登录、重启后排查、无 +86 手机号登录千问桥接等
+  - name: 🌐 网页版互动指南与报告诊断器
+    url: https://yushu-ing.github.io/MacOverseas/
+    about: 在线定制外区解锁路线、预览代理规则与粘贴脱敏报告自动诊断

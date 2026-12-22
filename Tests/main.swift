@@ -10,8 +10,9 @@ func expect(_ cond: Bool, _ msg: String) {
 }
 
 func test(_ name: String, _ body: () -> Void) {
-    // The base fixtures assert Chinese copy, even on English-language runners.
-    AppLanguageManager.withLanguage(.zhHans, body)
+    AppLanguageManager.withLanguage(.zhHans) {
+        body()
+    }
     passed += 1
     print("PASS: \(name)")
 }
@@ -1381,6 +1382,232 @@ test("Apple News proxy rules include exact gateway.icloud.com and full News API 
             let ev = ScenarioEvaluator.evaluate(.appleNews, snapshot: snap, probesLoading: false)
             expect(ev.pitfalls.contains { $0.contains("Feed Unavailable") && $0.contains("gateway.icloud.com") }, "Apple News pitfall mentions Feed Unavailable and gateway.icloud.com in \(lang.rawValue)")
             expect(ev.checks.contains { ($0.hint ?? "").contains("gateway.icloud.com") }, "Apple News pep/gcc hint mentions gateway.icloud.com in \(lang.rawValue)")
+        }
+    }
+}
+
+test("Pre-release hardening: macOS 15/26 Qwen track isolation, overseas home-ISP privacy redaction, Maps HTTP 5xx & web analyzer v1.3.x") {
+    // 1. macOS 26.x with FOUNDATION_MODELS == 2 must NOT falsely enable 27.3 QwenBridge UI or show 27.3 Qwen copy on ChatGPT Extension
+    let fmBlockedElig = EligibilitySnapshot(
+        greymatter: EligibilityDomainInfo(domain: "OS_ELIGIBILITY_DOMAIN_GREYMATTER", answer: 2, status: ["OS_ELIGIBILITY_INPUT_DEVICE_REGION_CODE": 2], eligibleSiriLanguage: nil, linwoodAvailability: nil),
+        americium: nil,
+        foundationModels: EligibilityDomainInfo(domain: "OS_ELIGIBILITY_DOMAIN_FOUNDATION_MODELS", answer: 2, status: ["OS_ELIGIBILITY_INPUT_DEVICE_REGION_CODE": 2], eligibleSiriLanguage: nil, linwoodAvailability: nil),
+        siriWithAppIntents: nil, personalQA: nil,
+        bembidion: nil, aiLabeling: nil, gmsOptedInRegion: nil,
+        countryLocationCodes: ["CN"], countryLocationSetter: "countryd(1)",
+        iCloudCountryCode: "CN", appStoreCountryCode: "CN", billingCountryCode: "CN",
+        deviceLocaleInput: "CN", linwoodAvailabilityInput: nil
+    )
+    let macos26CHSnap = SystemEnvironmentSnapshot(
+        hardwareModel: "Mac15,9", architecture: "Apple Silicon (arm64)", isAppleSilicon: true,
+        osVersionString: "Version 26.2", regionClass: .chinaMainland(code: "CH/A"),
+        sip: SIPStatusInfo(rawSummary: "Enabled", isEnabled: true, isCustom: false, kextSigningDisabled: false),
+        hasRegionSpoofKext: false, amfiBypassDetected: false, macGPS: nil,
+        detectedProxyClient: .clashYAML, detectedProxyAppName: "Clash Verge", detectedProxyAppPath: nil,
+        primaryLanguage: "zh-Hans-CN", localeIdentifier: "zh-Hans_CN", systemRegionCode: "CN",
+        countrydPresent: true, countrydLocked: false, countrydCombined: ["CN"], countrydWiFi: ["CN"], countrydGeoIP: ["CN"],
+        geoServicesCountryCode: "CN", tileGroupStatus: .chinaAutoNavi, eligibility: fmBlockedElig, probes: makeProbes()
+    )
+    expect(!macos26CHSnap.isOnQwenTrackOS, "macOS 26.2 without BEMBIDION/AI_LABELING/gmsCN must NOT be on Qwen track OS")
+    expect(!macos26CHSnap.isEligibleForQwenBridgeUI, "macOS 26.2 with FOUNDATION_MODELS==2 must NOT falsely enable QwenBridge UI")
+    expect(macos26CHSnap.aiRegionTrackReportCode == "CN", "macOS 26.2 report must say CN, not CN(Qwen)")
+    let gpt26Eval = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: macos26CHSnap, probesLoading: false)
+    let gpt26Blob = gpt26Eval.checks.map { "\($0.title) \($0.value) \($0.hint ?? "")" }.joined(separator: " ")
+    expect(!gpt26Blob.contains("27.3") && !gpt26Blob.contains("千问"), "macOS 26.2 ChatGPT evaluation must NOT leak 27.3 Qwen copy: \(gpt26Blob)")
+
+    // 2. BEMBIDION=2 (RoW on 27.3) must NOT fall through to FOUNDATION_MODELS=2 with CN Wi-Fi noise
+    let row273WithFMNoise = EligibilitySnapshot(
+        greymatter: nil, americium: nil,
+        foundationModels: EligibilityDomainInfo(domain: "OS_ELIGIBILITY_DOMAIN_FOUNDATION_MODELS", answer: 2, status: ["OS_ELIGIBILITY_INPUT_COUNTRY_LOCATION": 2], eligibleSiriLanguage: nil, linwoodAvailability: nil),
+        siriWithAppIntents: nil, personalQA: nil,
+        bembidion: EligibilityDomainInfo(domain: "OS_ELIGIBILITY_DOMAIN_BEMBIDION", answer: 2, status: [:], eligibleSiriLanguage: nil, linwoodAvailability: nil),
+        aiLabeling: nil, gmsOptedInRegion: "RoW",
+        countryLocationCodes: ["CN"], countryLocationSetter: "countryd(1)",
+        iCloudCountryCode: "US", appStoreCountryCode: "US", billingCountryCode: "US",
+        deviceLocaleInput: "US", linwoodAvailabilityInput: nil
+    )
+    expect(!row273WithFMNoise.isChinaPolicyActiveByEligibility, "Explicit BEMBIDION=2 must override FOUNDATION_MODELS fallback")
+
+    // 3. Overseas home broadband fallback to ipinfo (isResidential==nil) with installed-but-idle proxy app MUST redact city/ISP/ASN
+    let ipinfoOverseasProbes = makeProbes(
+        pepGcc: "JP",
+        proxyMode: .directOrRouter,
+        cleanliness: ProxyCleanlinessSnapshot(
+            status: .ok(detail: "ipinfo.io"), sourceName: "ipinfo.io", maskedIP: "126.15.*.*",
+            countryCode: "JP", regionName: "Tokyo", cityName: "Shibuya", asn: 17676,
+            organization: "SoftBank BB", fraudScore: nil, isResidential: nil, isBroadcast: nil,
+            cloudflareLoc: "JP", cloudflareColo: "NRT", cloudflareWarp: "off", splitExitIPDetected: false
+        )
+    )
+    expect(
+        ProxyCleanlinessEvaluator.shouldRedactLocalExitDetails(probes: ipinfoOverseasProbes, countrydWiFi: [], detectedProxyAppName: "Clash Verge"),
+        "Overseas direct broadband falling back to ipinfo must redact even when an idle proxy app is installed"
+    )
+    // System proxy split-direct hitting own residential ISP matching countrydWiFi must also redact
+    let splitDirectHome = makeProbes(
+        pepGcc: "JP",
+        proxyMode: .systemProxyOnly,
+        cleanliness: ProxyCleanlinessSnapshot(
+            status: .ok(detail: "IPPure"), sourceName: "IPPure", maskedIP: "126.15.*.*",
+            countryCode: "JP", regionName: "Tokyo", cityName: "Shibuya", asn: 17676,
+            organization: "SoftBank BB", fraudScore: 0, isResidential: true, isBroadcast: false,
+            cloudflareLoc: "JP", cloudflareColo: "NRT", cloudflareWarp: "off", splitExitIPDetected: false
+        )
+    )
+    expect(
+        ProxyCleanlinessEvaluator.shouldRedactLocalExitDetails(probes: splitDirectHome, countrydWiFi: ["JP"], detectedProxyAppName: "Clash Verge"),
+        "Residential home ISP matching countrydWiFi must redact even under systemProxyOnly"
+    )
+    // CN transparent proxy router (Wi-Fi=CN, exit=US) may display remote node details
+    let cnRouterOverseas = makeProbes(
+        pepGcc: "US",
+        proxyMode: .directOrRouter,
+        cleanliness: ProxyCleanlinessSnapshot(
+            status: .ok(detail: "ipinfo.io"), sourceName: "ipinfo.io", maskedIP: "45.78.*.*",
+            countryCode: "US", regionName: "California", cityName: "Los Angeles", asn: 25820,
+            organization: "Cluster Logic", fraudScore: nil, isResidential: nil, isBroadcast: nil,
+            cloudflareLoc: "US", cloudflareColo: "LAX", cloudflareWarp: "off", splitExitIPDetected: false
+        )
+    )
+    expect(
+        !ProxyCleanlinessEvaluator.shouldRedactLocalExitDetails(probes: cnRouterOverseas, countrydWiFi: ["CN"], detectedProxyAppName: nil),
+        "CN transparent proxy router with overseas exit should keep node details visible"
+    )
+
+    // 4. Maps tile probe must NOT treat HTTP 502 / 407 / 429 as .ok
+    if case .failed = CompanionParsers.classifyMapsTileResponse(statusCode: 502, headers: [:]) {} else {
+        expect(false, "Maps HTTP 502 must be .failed, not .ok")
+    }
+    if case .blocked = CompanionParsers.classifyMapsTileResponse(statusCode: 407, headers: [:]) {} else {
+        expect(false, "Maps HTTP 407 must be .blocked, not .ok")
+    }
+    expect(CompanionParsers.classifyMapsTileResponse(statusCode: 403, headers: ["Server": "Varnish"]).isOK, "Fastly/Varnish 403 remains .ok")
+
+    // 5. Web docs/engine.js analyzeSanitizedReport catches v1.3.x blockers & EN/JA reports
+    let rootArg = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : FileManager.default.currentDirectoryPath
+    let engineJS = try! String(contentsOfFile: rootArg + "/docs/engine.js", encoding: .utf8)
+    let ctx = JSContext()!
+    ctx.evaluateScript(engineJS)
+    let sampleReport = """
+    MacOverseas 1.3.1 Sanitized Diagnostic Report
+    - Hardware: Mac15,9 | Apple Silicon (arm64) | China Mainland (CH/A)
+    - Eligibility: EXTERNAL_BOOT_DRIVE
+    - EligibilityLocks: /private/var/db/os_eligibility/eligibility.plist (uchg)
+    - Account Regions: AppStore=CN | AITrack=CN(Qwen)
+    - QwenBridge (Zero-SIP): installed=true, running=false, hosts=false, cert=false, SystemQwen=disabled
+    - Proxy: System Proxy Only
+    - GeoServices: tileGroup=高德国内服
+    - 网络纯净度：35/100
+    """
+    let fn = ctx.objectForKeyedSubscript("MacOverseasEngine")!.objectForKeyedSubscript("analyzeSanitizedReport")!
+    let res = fn.call(withArguments: [sampleReport])!
+    let issuesArr = (res.objectForKeyedSubscript("issues")?.toArray() as? [[String: Any]]) ?? []
+    let titles = issuesArr.compactMap { $0["title"] as? String }.joined(separator: " | ")
+    expect(titles.contains("EXTERNAL_BOOT_DRIVE"), "web analyzer must detect EXTERNAL_BOOT_DRIVE: \(titles)")
+    expect(titles.contains("uchg"), "web analyzer must detect uchg EligibilityLocks: \(titles)")
+    expect(titles.contains("千问桥接已安装但状态不完整"), "web analyzer must detect unhealthy QwenBridge: \(titles)")
+    expect(titles.contains("系统代理"), "web analyzer must detect English System Proxy Only: \(titles)")
+    expect(titles.contains("35/100"), "web analyzer must parse Purity report score: \(titles)")
+}
+
+test("Private Relay TUN/exit/ls.apple.com, ChatGPT PCC/MITM/oaistatic.com, and Shadowrocket sandbox AI prompt guardrails") {
+    let usCloudElig = EligibilitySnapshot(
+        greymatter: nil, americium: nil, foundationModels: nil, siriWithAppIntents: nil, personalQA: nil,
+        countryLocationCodes: [], countryLocationSetter: nil,
+        iCloudCountryCode: "US", appStoreCountryCode: "US", billingCountryCode: "US",
+        deviceLocaleInput: "US", linwoodAvailabilityInput: nil
+    )
+
+    // 1. Private Relay must fail when TUN is off (systemProxyOnly) or Apple exit is CN (Refs #29)
+    let relayNoTUN = makeSnapshot(
+        eligibility: usCloudElig,
+        probes: makeProbes(pepGcc: "US", pepGccDirect: "CN", privateRelay: .ok(detail: "连通"), proxyMode: .systemProxyOnly)
+    )
+    let evRelayNoTUN = ScenarioEvaluator.evaluate(.privateRelay, snapshot: relayNoTUN, probesLoading: false)
+    expect(evRelayNoTUN.readiness != .ready && evRelayNoTUN.steps[1].completed == false, "Private Relay must fail when TUN is off")
+    expect(evRelayNoTUN.steps[1].blockerReason?.contains("TUN") == true, "Private Relay blocker must mention TUN")
+
+    let relayCNExit = makeSnapshot(
+        eligibility: usCloudElig,
+        probes: makeProbes(pepGcc: "CN", privateRelay: .ok(detail: "连通"), proxyMode: .tunActive)
+    )
+    let evRelayCN = ScenarioEvaluator.evaluate(.privateRelay, snapshot: relayCNExit, probesLoading: false)
+    expect(evRelayCN.readiness != .ready && evRelayCN.steps[1].completed == false, "Private Relay must fail when Apple exit pep/gcc is CN")
+
+    // Overseas direct home broadband (JP, no proxy app) must pass Private Relay; CN direct must NEVER falsely say "仅开系统代理"
+    let relayOverseasDirect = makeSnapshot(
+        eligibility: usCloudElig,
+        probes: makeProbes(pepGcc: "JP", privateRelay: .ok(detail: "连通"), proxyMode: .directOrRouter)
+    )
+    expect(ScenarioEvaluator.evaluate(.privateRelay, snapshot: relayOverseasDirect, probesLoading: false).readiness == .ready, "Private Relay passes on overseas direct home broadband (JP)")
+
+    let directCNSnap = makeSnapshot(
+        region: .nativeOverseas(code: "LL/A"),
+        eligibility: usCloudElig,
+        probes: makeProbes(pepGcc: "CN", privateRelay: .ok(detail: "连通"), proxyMode: .directOrRouter)
+    )
+    let evRelayDirectCN = ScenarioEvaluator.evaluate(.privateRelay, snapshot: directCNSnap, probesLoading: false)
+    expect(evRelayDirectCN.steps[1].completed == false && !(evRelayDirectCN.steps[1].blockerReason?.contains("系统代理") ?? false), "CN direct Private Relay must not falsely say 系统代理: \(evRelayDirectCN.steps[1].blockerReason ?? "")")
+    let evGptDirectCN = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: directCNSnap, probesLoading: false)
+    expect(evGptDirectCN.steps[0].completed == false && !(evGptDirectCN.steps[0].blockerReason?.contains("系统代理") ?? false), "CN direct ChatGPT must not falsely say 系统代理: \(evGptDirectCN.steps[0].blockerReason ?? "")")
+
+    let relayTimeoutExit = makeSnapshot(
+        eligibility: usCloudElig,
+        probes: makeProbes(pepGcc: nil, privateRelay: .ok(detail: "连通"), proxyMode: .tunActive)
+    )
+    let evRelayTimeout = ScenarioEvaluator.evaluate(.privateRelay, snapshot: relayTimeoutExit, probesLoading: false)
+    expect(evRelayTimeout.steps[1].blockerReason?.contains("超时") == true && !(evRelayTimeout.steps[1].blockerReason?.contains("检测为 失败") ?? false), "Private Relay nil pepGcc blocker should say timeout, not 检测为 失败")
+
+    // Verify web docs/engine.js Private Relay advice matches Swift (ls.apple.com + TUN)
+    let rootArg2 = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : FileManager.default.currentDirectoryPath
+    let engineJS2 = try! String(contentsOfFile: rootArg2 + "/docs/engine.js", encoding: .utf8)
+    let ctx2 = JSContext()!
+    ctx2.evaluateScript(engineJS2)
+    let analyze2 = ctx2.objectForKeyedSubscript("MacOverseasEngine")!.objectForKeyedSubscript("analyzeSanitizedReport")!
+    let relayRes = analyze2.call(withArguments: ["- Probes: PrivateRelay=FAIL(连接失败)"])!
+    let relayFixes = ((relayRes.objectForKeyedSubscript("issues")?.toArray() as? [[String: Any]]) ?? []).compactMap { $0["fix"] as? String }.joined(separator: " ")
+    expect(relayFixes.contains("ls.apple.com") && relayFixes.contains("TUN"), "docs/engine.js Private Relay fix must mention ls.apple.com and TUN: \(relayFixes)")
+
+    // Selecting Private Relay alone must include ls.apple.com in generated rules (Refs #29)
+    for client in ProxyClientKind.allCases {
+        let relayRules = ProxyRuleGenerator.generate(client: client, scenarios: [.privateRelay], proxyGroup: "US-Proxy")
+        expect(relayRules.contains("DOMAIN-SUFFIX,ls.apple.com,US-Proxy"), "Private Relay rules must include ls.apple.com for \(client.rawValue)")
+        expect(relayRules.contains("DOMAIN-SUFFIX,mask-api.icloud.com,US-Proxy"), "Private Relay rules must include mask-api.icloud.com for \(client.rawValue)")
+    }
+
+    // 2. ChatGPT Extension must fail when PCC/apple-relay times out or Apple MITM is active (Refs #27, #22)
+    let gptNoPCC = makeSnapshot(
+        region: .nativeOverseas(code: "LL/A"),
+        eligibility: usCloudElig,
+        probes: makeProbes(pccRelay: .timeout, chatgpt: .ok(detail: "出口 US"), proxyMode: .tunActive)
+    )
+    let evGptNoPCC = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: gptNoPCC, probesLoading: false)
+    expect(evGptNoPCC.steps[0].completed == false, "ChatGPT Extension must fail step 1 when apple-relay/PCC times out")
+    expect(evGptNoPCC.steps[0].blockerReason?.contains("apple-relay") == true, "ChatGPT blocker must mention apple-relay")
+
+    let gptMITM = makeSnapshot(
+        region: .nativeOverseas(code: "LL/A"),
+        eligibility: usCloudElig,
+        probes: makeProbes(appleMITMDetected: true, appleTLSIssuer: "Test Proxy CA", proxyMode: .tunActive)
+    )
+    let evGptMITM = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: gptMITM, probesLoading: false)
+    expect(evGptMITM.steps[0].completed == false, "ChatGPT Extension must fail step 1 when Apple MITM is active")
+    expect(evGptMITM.steps[0].blockerReason?.contains("MITM") == true, "ChatGPT blocker must mention MITM")
+
+    // ChatGPT rules must include oaistatic.com for OAuth login UI assets (Refs #22)
+    for client in ProxyClientKind.allCases {
+        let gptRules = ProxyRuleGenerator.generate(client: client, scenarios: [.chatgptExtension], proxyGroup: "US-Proxy")
+        expect(gptRules.contains("DOMAIN-SUFFIX,oaistatic.com,US-Proxy"), "ChatGPT rules must include oaistatic.com for \(client.rawValue)")
+    }
+
+    // 3. AI proxy prompts in zh/ja/en must warn against searching/editing Shadowrocket sandbox container files (Refs #25)
+    let srSnap = makeSnapshot(region: .nativeOverseas(code: "LL/A"), eligibility: usCloudElig, probes: makeProbes(pepGcc: "CN", proxyMode: .systemProxyOnly))
+    for (lang, needle) in [(AppLanguage.zhHans, "沙盒"), (AppLanguage.ja, "サンドボックス"), (AppLanguage.en, "sandboxed")] {
+        AppLanguageManager.withLanguage(lang) {
+            let p1 = CompanionPromptGenerator.aiProxyAutoConfigPrompt(snapshot: srSnap, focusScenario: .appleNews, appVersion: "1.3.3")
+            let p2 = CompanionPromptGenerator.aiDoItAllPrompt(snapshot: srSnap, focusScenario: .appleNews, appVersion: "1.3.3")
+            expect(p1.contains("Shadowrocket") && p1.contains(needle), "aiProxyAutoConfigPrompt must include Shadowrocket sandbox guardrail in \(lang)")
+            expect(p2.contains("Shadowrocket") && p2.contains(needle), "aiDoItAllPrompt must include Shadowrocket sandbox guardrail in \(lang)")
         }
     }
 }

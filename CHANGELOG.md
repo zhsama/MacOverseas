@@ -5,6 +5,213 @@ All notable changes to **Mac解锁助手（MacOverseas）** are documented in th
 ## [Unreleased]
 
 ### 更新内容
+- **上线面向 AI 搜索与开源选品的白帽 GEO（Generative Engine Optimization）体系**：
+  - **补齐 GitHub 仓库元数据召回盲区**：更新仓库 `Description`（自然补入「Siri 大模型」「免关 SIP」「国行 Apple 智能」「iCloud Private Relay」「China/Global Mac」等实测缺口词），并在保留组织分类标签 `cat-app` 的前提下将冗余宽泛词 `mac` 替换为高意图 `macos-utility`；
+  - **为 GitHub Pages 新增 AI 专用结构化文档与爬虫入口**：新增 `docs/llms.txt`（遵循 `llmstxt.org` 规范的项目事实卡、8 大场景清单、与同类工具差异对比及文档索引）、`docs/robots.txt`（显式欢迎常规搜索引擎与 `GPTBot` / `OAI-SearchBot` / `ClaudeBot` / `PerplexityBot` / `Google-Extended`）与 `docs/sitemap.xml`，并在 `docs/index.html` 补齐 `canonical`、`llms.txt` 发现链接与 `schema.org`（`SoftwareApplication` + `FAQPage`）JSON-LD 结构化数据；
+  - **为中/英/日三语 README 新增折叠「场景速查与同类方案对比」模块**：以自然语言场景问句 + 与 `enableMacosAI` / `siri-llm` / `MacGPS` / 传统 `wloc` MITM 的客观对比表替代反效果的关键词堆砌，兼顾首页极简品味与 AI 检索可引用性。
+- **全面优化 GitHub 项目主页、自然搜索流量词、Issue 表单、在线网页指南与原生预览图**：
+  - **上线 GitHub Pages 并修复软件内 `⌘G` 网页指南 404**：正式启用 `main` / `/docs` 分支发布 `https://yushu-ing.github.io/MacOverseas/`，补全仓库 About Website、优化中英双语仓库描述，并将 GitHub `Topics` 扩充至 20 个高精准自然流量词（移除误标的 `swiftui`，补齐 `apple-intelligence`、`siri`、`chatgpt`、`claude`、`deepseek`、`gemini`、`qwen`、`llm`、`apple-news`、`apple-maps`、`icloud-private-relay`、`apple-silicon`、`swift`、`appkit`、`unlock` 等），同步为 `docs/index.html` 补充 OpenGraph / Twitter Card 分享标签；
+  - **重渲全部原生 AppKit 弹窗预览图并新增极简 `1280×640` Social Preview 分享图**：替换存在旧版白点图标/标签偏左/废弃 hosts 加速的旧三联图，首页三联图升级为最新实机渲染的 **千问桥接（`preview-qwenbridge.png`）+ 网络纯净度（`preview-purity.png`）+ 安全回退（`preview-rollback.png`）**，同步刷新干净版 `preview-macgps.png` 并新增极简液态玻璃 `assets/social-preview.png`；
+  - **优化三语 README 首屏动线与新增 `.github/ISSUE_TEMPLATE/` 结构化表单**：将中/日 README 的大二维码表对齐英文版移至 FAQ 后、顶部导航直达网页指南，并新增 `bug_report.yml`（自动收集芯片、macOS 版本与一键脱敏体检报告）与 `config.yml`（QQ 频道 / FAQ / 网页诊断器分流）。
+- **补充中/日/英三语「重启 Mac 后是否需要重新弄」FAQ 并微调地图缓存提示文案**：
+  - 在三语 README（`README.md`、`README.ja.md`、`README.en.md`）折叠 FAQ 新增重启持久化与排障条目，明确说明海外定位、`countryd` 国家码锁、系统地区、国行 `RegionSpoof` 与免 SIP 千问桥接均自动持久保存无需重装，并给出 3 个最快排查点（代理客户端「开机自启 + 服务模式/TUN」、开机空窗期地图被 `geod` 刷回高德后免密码一键重置缓存、系统「登录项与扩展 → 允许在后台」核查）；
+  - 等长微调 `Sources/LaunchpadLogic.swift` 中 `maps.step2` 的高德缓存提示短句（中/日/英三语），补充点明重启后代理晚启动也会触发残留高德缓存、开好 TUN 点下方免密码重置即可（不增控件、不增高）。
+
+### 修改内容
+- `docs/llms.txt`、`docs/robots.txt`、`docs/sitemap.xml`（新增）及 `docs/index.html`：新增 AI 检索专用 `llms.txt`、爬虫策略、站点地图及 `SoftwareApplication` / `FAQPage` JSON-LD 结构化数据。
+- `README.md`、`README.en.md`、`README.ja.md`：在折叠区新增中/英/日三语「场景速查与同类方案对比」及 `llms.txt` 入口；同步调整中/日首屏排版动线、顶栏网页指南直链、三联预览图与重启持久化 FAQ。
+- `.github/ISSUE_TEMPLATE/bug_report.yml`、`.github/ISSUE_TEMPLATE/config.yml`（`HIGH-RISK`）：新增中英双语结构化 Issue 排障表单与快速分流入口。
+- `assets/preview-qwenbridge.png`、`assets/social-preview.png`（新增）及 `assets/preview-purity.png`、`assets/preview-rollback.png`、`assets/preview-macgps.png`（重渲）：更新原生 AppKit 最新液态玻璃弹窗图并新增极简 `1280×640` GitHub 分享卡片图。
+- `Sources/LaunchpadLogic.swift`：等长优化 `maps.step2` 残留高德缓存时的三语引导短句。
+- `CHANGELOG.md`：记录本轮 GEO 结构化优化、主页更新与文档留档。
+
+### 原因与踩坑
+- 社区反馈「重启 Mac 后要重新弄，连之前靠魔法的功能也要重弄」；逐项核查持久化机制与实机日志后确认底层配置本身未丢失，主因是部分代理客户端重启后未自启或自动关闭 TUN（触发多项瓷砖变橙），以及开机至 TUN 启动空窗期 `geod` 直连国内将 `ActiveTileGroup.pbd` 刷回高德国内服。按产品极简克制红线，不在免 SIP 场景新增后台常驻，也不在无复现日志前盲改 `HIGH-RISK` kext 脚本，而是通过三语 FAQ 与 1 句等长提示直指根因。
+
+### 验证方式
+- 校验 `docs/index.html` JSON-LD、`docs/sitemap.xml` XML 与 `docs/llms.txt` 格式无误，运行 `bash build.sh /tmp/MacOverseas-verify.app`（全量规则同步、核心/Swift↔JS/QwenBridge/Launchpad 三语零截断单测与 Universal 2 验签）及 `python3 Tools/loop/audit_repo.py --ci` 全量通过。
+
+---
+
+## [1.3.4] - 2026-12-21
+
+### 更新内容
+- **补齐 iCloud+ 私密代理（Private Relay）分流规则、体检判定与文案对齐（Refs #29）**：
+  - 在 `rules.json` 的 `apple_geo`（`DOMAIN-SUFFIX,ls.apple.com`）补入 `private_relay` 场景，单选「iCloud+ 私密代理」导出规则不再缺失 `ls.apple.com`；
+  - `ScenarioEvaluator.evaluatePrivateRelay` 新增代理 **TUN / 增强模式**（`isDaemonTrafficRouted`）与 **Apple 出口非 `CN`**（`pep/gcc`）校验，并按代理模式区分直连/旁路由与「仅开系统代理」文案、区分出口探测超时文案，同步对齐网页诊断器（`docs/engine.js`）提示；已开 TUN 但出口为 `CN` 时精准指向置顶 `ls.apple.com`。
+- **补齐 ChatGPT 扩展的 Apple Relay（PCC）与 MITM 校验、对症提示及登录静态域名规则（Refs #27, #22）**：
+  - `ScenarioEvaluator.evaluateChatGPTExtension` 纳入 `pccRelay`（`apple-relay.*`）连通性与 `appleMITMDetected` 检查，并在 `LaunchpadState.nextAction` 对 `gpt.step1` 精准区分 Apple MITM 与「OpenAI 已通但 `apple-relay` 不通」场景；修正直连国内/旁路由误报「仅开系统代理」的文案，并将第 2 步提示精简为优先建议登录 ChatGPT 账号；
+  - 在 `rules.json` 的 `chatgpt_extension` 补入 `DOMAIN-SUFFIX,oaistatic.com`，覆盖系统设置 ChatGPT OAuth 登录弹窗所需静态资源域名。
+- **为中/日/英三语 AI 代理配置提示词增加 Mac 版小火箭（Shadowrocket）沙盒护栏（Refs #25）**：
+  - 在 `aiProxyAutoConfigPrompt`、`aiDoItAllPrompt`、`buildAIHandoff` 与 `buildCompactAIHandoff` 中明确提示 Mac 版 Shadowrocket 属 iOS 沙盒 App，禁止本机 AI 在终端反复搜改其沙盒容器配置白烧额度，改为输出干净规则由用户在小火箭界面导入并核对 `[General]` 的 `bypass-system` / `skip-proxy`。
+- **加固 Loop 1 巡检增量游标并合并 `L-009` 错题本（PR #31）**：
+  - 重构 `Tools/loop/fetch_github_delta.py` 的 `build_live_snapshot` / `run_ack` 与 `run_check` 跳过逻辑：严禁将并发窗口新创建的 Issue/PR、新增外部评论、或一次新增超 10 条截断的评论吞进 `github-cursor.json`；修正仅改标签无新评论时的重复上报，并为 `ack --refresh` 增加 GitHub API 瞬时报错优雅回退；
+  - 合并 PR #31 在 `.agent/LESSONS.md` 新增的 `L-009`（单测显式锁定语言 + GitHub Actions `macos-26` SDK 护栏）。
+- **正式发布 `v1.3.4`（build 12）**：升级 `Info.plist` 与 `Sources/NetworkProber.swift` 至 `1.3.4`（build `12`），重渲中/日/英三语 `v1.3.4` 下载按钮图（`assets/btn-download{,-ja,-en}.png`）并同步三语 `README` 下载直链与校验命令。
+
+### 修改内容
+- `.agent/LESSONS.md`：合入 PR #31 新增的 `L-009`（`ci-and-tests`，`["2026-12-21"]`，1/3）。
+- `rules.json`、`Sources/GeneratedRules.swift`、`docs/rules.generated.js`、`docs/engine.js`：补入 `private_relay` 对 `ls.apple.com` 的覆盖与 `chatgpt_extension` 的 `oaistatic.com`，同步 SSOT 与网页诊断器 Private Relay 修复建议。
+- `Sources/CompanionCore.swift`、`Sources/LaunchpadLogic.swift`：强化 `evaluatePrivateRelay` 与 `evaluateChatGPTExtension` 体检、按代理模式/卡点精准输出中/日/英三语提示、精简「重新检测」按钮，并补充三语 Shadowrocket 沙盒护栏。
+- `Tools/loop/fetch_github_delta.py`（`HIGH-RISK`）：安全 merge-refresh、超 10 条并发评论防吞单、仅改标签防重报与 `ack --refresh` 报错降级。
+- `Tests/main.swift`、`Tests/LaunchpadTests.swift`（`HIGH-RISK`）：补齐第 27 组 CompanionCore/Swift↔JS/Web 诊断器回归单测（含海外家宽直连 `JP`、直连 `CN` 防误报、超时文案）与 Launchpad 三语 Shadowrocket/MITM/PCC/`ls.apple.com` 对症回归断言。
+- `Info.plist`、`Sources/NetworkProber.swift`、`assets/btn-download{,-ja,-en}.png`、`README.md`、`README.ja.md`、`README.en.md`、`CHANGELOG.md`：升版至 `1.3.4`（build `12`）、重渲三语按钮图并同步发版文档。
+
+### 原因与踩坑
+- 复盘社区 Open Issues（#22、#25、#27、#29）与 Opus 联合架构复核共定位出 7 处细节问题：Private Relay 缺 `ls.apple.com` 且未检 TUN/出口、ChatGPT 扩展未检 `apple-relay`/MITM 且缺 `oaistatic.com`、直连国内/旁路由误报「仅开系统代理」与超时拼接「检测为 失败」、AI 提示词引导搜改 Mac 小火箭沙盒容器白烧额度，以及 `fetch_github_delta.py` 并发窗口吞单与 >10 条评论截断边界；本轮全部根治并固化为回归单测。
+
+### 验证方式
+- 运行 `python3 Tools/sync-rules.py`、`swift Tools/make-download-btn.swift`、`python3 -m py_compile Tools/sync-rules.py Tools/loop/*.py`、`node --check docs/rules.generated.js docs/engine.js docs/app.js`、隔离沙盒 `fetch_github_delta.py` 并发吞单/超 10 条评论/仅改标签/API 抖动回退全套回归测试、`bash build.sh /tmp/MacOverseas-v1.3.4-verify.app`、`bash Tools/package.sh /tmp/MacOverseas-v1.3.4-release` 与 `python3 Tools/loop/audit_repo.py --ci` 全量绿灯。
+
+---
+
+## [1.3.3] - 2026-12-21
+
+### 更新内容
+- **全链路 4 道防呆刹车，彻底防止 macOS 27.3+ 国行千问桥接用户误点「Apple 智能」一路进恢复模式关 SIP**：
+  - **首页 1 号位动态状态清晰分流**：27.3+ 国行尚未选路时，「Apple 智能」瓷砖状态显示 **`海外差 N 步`**（`ja`: `海外 残N件` / `en`: `Global · N left`），与 3 号位蓝色 **`免 SIP 可用`** 一眼拉出反差；一旦免关 SIP 千问桥接健康运行，1 号位自动切换为灰色 **`✓ 桥接无需`**（与 3 号位 `✓ 外区无需` 镜像对仗）并移出「交给 AI 全搞定」海外待办，点击仅提示当前走桥接无需解锁并保留「打开 Siri」与「仍要切海外版」退路。
+  - **对比卡防误关 + 3 格弹窗明示代价**：修复「两条路线怎么选？」对比卡一打开即写入已读的漏口，改为仅在用户真正点选左/右路线按钮后记录；27.3+ 国行未选路用户点进 1/2 号位 3 格弹窗时，副标题明确提示「仅用免 SIP 桥接换 Siri 模型无需点此项，选左侧即可」，右侧按钮直白标示 **`进恢复模式解锁`**（不再显示易误导的「软件内直接搞定」）。
+  - **恢复模式 3 步弹窗关机前急刹车 + AI 交接提示词兜底**：在 `csrutil enable --without kext` 恢复模式 3 步引导页为 27.3+ 国行用户增加全宽直通按钮 **`只想给 Siri 换模型？无需关 SIP，点此改用免 SIP 桥接`** 一键拉回桥接页；同步在全量/精简「交给 AI 全搞定」提示词叮嘱本机 AI 助手先确认路线，切勿盲目带用户进恢复模式。
+- **解锁完成后新增一键打开对应软件功能（Closes #28）**：
+  - 所有已变绿（`已可用`）的场景弹窗主按钮由纯关闭的「好的」升级为直达对应应用/设置的原生启动入口——**`打开 Apple News`**（直接调用 `/System/Applications/News.app` 绕过聚焦搜索不到 Apple News 的限制）、**`打开苹果地图`**、**`打开天气`**、**`打开 Apple TV`**、**`打开 Siri`**、**`打开 ChatGPT`**（已装桌面版且非桥接模式时）及 **`打开 iCloud 设置`**，并在 Apple News 提示句中补充聚焦搜不到可直接一键启动的说明。
+- **正式发布 `v1.3.3`（build 11）**：升级 `Info.plist` 与 `Sources/NetworkProber.swift` 至 `1.3.3`（build `11`），运行 `swift Tools/make-download-btn.swift` 同步刷新中/日/英三语 `v1.3.3` 液态玻璃下载主按钮（`assets/btn-download{,-ja,-en}.png`）与三语 `README` 下载直链和 SHA-256 校验命令。
+
+### 修改内容
+- `Sources/LaunchpadLogic.swift`、`Sources/LaunchpadViews.swift`、`Sources/CompanionCore.swift`、`Sources/main.swift`：新增 `LaunchTileStatus.overseasRemaining` / `.bridgeCovered`、`ScenarioLaunchTarget` 与 `availableLaunchTarget`、对比卡仅选路写已读、3 格弹窗 `进恢复模式解锁` 与恢复模式弹窗 `免 SIP 桥接` 急刹车、AI 交接提示词 27.3+ 路线前置确认，以及已可用弹窗一键打开系统应用/设置。
+- `Tests/LaunchpadTests.swift`（`HIGH-RISK`）：补齐 27.3+ 国行全链路防误入 SIP（未选路态、误关对比卡防绕过、3 格弹窗、恢复模式急刹车跳桥接、桥接运行后 `桥接无需`、AI 交接提示词）及 Issue #28 全 7 场景一键启动与中/日/英三语零截断像素单测。
+- `Info.plist`、`Sources/NetworkProber.swift`、`assets/btn-download{,-ja,-en}.png`、`README.md`、`README.ja.md`、`README.en.md`、`CHANGELOG.md`：升版至 `1.3.3`（build `11`）、重渲三语下载按钮图并同步发版文档。
+
+### 原因与踩坑
+- 复盘 27.3+ 国行新手路径发现 3 处误入 SIP 的真实漏口（对比卡误关即永久放行、1 号位 3 格弹窗按钮名为「软件内直接搞定」、恢复模式引导页无折返桥接入口，且装完桥接后 1 号位仍亮橙色诱惑点进）；同时社区 Issue #28 反馈解锁 Apple News 后 Spotlight 经常搜不到软件，直接在「已可用」弹窗升级主按钮为直启 `/System/Applications/News.app` 等原生应用，零 UI 膨胀一步到位。
+
+### 验证方式
+- 运行 `swift Tools/make-download-btn.swift`、`node --check docs/engine.js docs/app.js docs/rules.generated.js`、`bash build.sh /tmp/MacOverseas-v1.3.3-verify.app`、`bash Tools/package.sh /tmp/MacOverseas-v1.3.3-release` 与 `python3 Tools/loop/audit_repo.py --ci` 全量通过。
+
+---
+
+## [1.3.2] - 2026-12-21
+
+### 更新内容
+- **正式发布 `v1.3.2`（build 10）正式版并撤除千问桥接公开测试公告**：升级 `Info.plist` 与 `Sources/NetworkProber.swift` 至 `1.3.2`（build `10`），运行 `swift Tools/make-download-btn.swift` 重渲中/日/英三语 `v1.3.2` 液态玻璃下载主按钮（`assets/btn-download{,-ja,-en}.png`），同步三语 `README` 版本徽章、Universal 2 DMG 下载直链与 SHA-256 校验命令，并撤除三语 `README` 顶部千问桥接「公开测试版」横幅（完成全量 P0/P1 安全与稳定性加固后正式转正）。
+
+### 修改内容
+- `Info.plist`、`Sources/NetworkProber.swift`、`assets/btn-download{,-ja,-en}.png`、`README.md`、`README.ja.md`、`README.en.md`、`CHANGELOG.md`：升版至 `1.3.2`（build `10`）、撤除公开测试公告、重渲三语下载按钮图并同步发版文档。
+
+### 原因与踩坑
+- 遵循 `L-003` 发版一致性防线，在升版同轮重渲三语 `@3x` 下载按钮并核验 `Info.plist`、`NetworkProber.swift`、三语 `README` 与 3 份 Release 附件（`.dmg` / `.zip` / `SHA256.txt`）完全一致。
+
+### 验证方式
+- 运行 `swift Tools/make-download-btn.swift`、`node --check docs/engine.js docs/app.js docs/rules.generated.js`、`bash build.sh /tmp/MacOverseas-v1.3.2-verify.app`、`bash Tools/package.sh /tmp/MacOverseas-v1.3.2-release` 与 `python3 Tools/loop/audit_repo.py --ci` 全量通过。
+
+---
+
+### 更新内容
+- **新增 macOS 27.3+ 国行萌新「两条 AI 路线怎么选」按需对比引导（零首次启动强弹、三语防截断）**：
+  - **严格零打扰触发条件**：新增 `LaunchpadState.shouldOfferAIRouteGuide`，仅对 **Apple Silicon + macOS 27.3+ 国行千问轨且尚未安装千问桥接或 `RegionSpoof`** 的新机启用（海外机、macOS 15–26、Intel 与已配置用户完全不可见）。
+  - **首页轻量入口 + 首点 AI 瓷砖一次对比**：保持首页零启动弹窗直达；在状态胶囊右侧紧贴展示轻量 **「路线怎么选？」/「ルート比較」/「Compare Routes」** 入口（同步收进「更多 `…`」菜单），且萌新首次点击 **Apple 智能 / ChatGPT 扩展 / Siri 使用任何模型** 任一瓷砖时弹出一次 **544×326 液态玻璃二选一对比卡**（清晰对比「推荐 · 免关 SIP 千问换任意模型」与「进阶 · 恢复模式全套海外解锁」的收益、代价及可随时经「安全回退 `⌘0`」互换），点选后直达对应配置流程，后续点击不再重复打扰。
+
+### 修改内容
+- `Sources/LaunchpadLogic.swift`：新增 `LaunchpadState.shouldOfferAIRouteGuide`。
+- `Sources/GlassUI.swift`：`GlassBadgePill.update` 返回计算后的目标宽度以便右侧胶囊零抖动精准对齐。
+- `Sources/main.swift`：新增首页按需 `routeGuideButton`、更多菜单入口、`showAIRouteGuideModal(originScenario:)` 三语二选一对比卡与 `seenAIRouteGuideV13` 单次触发持久化。
+- `Tests/LaunchpadTests.swift`（`HIGH-RISK`）：新增首页胶囊显隐/防重叠、首次点击 AI 瓷砖弹对比卡、二次点击直达、选路跳转及中/日/英三语像素宽度零截断回归单测。
+- `CHANGELOG.md`：记录本轮萌新路线引导功能与验证方式。
+
+### 原因与踩坑
+- 在 macOS 27.3+ 国行 Mac 上，首页同时展示「Apple 智能（海外轨差 4 步）」「ChatGPT 扩展」与「Siri 使用任何模型（免 SIP 可用）」，新手容易误以为要全部点绿而把两条互斥路线混装；采用「零首次强弹 + 首次点击 AI 瓷砖弹二选一对比卡」既守住 `v1.2.1` 零骚扰弹窗品味，又能让新手一步选对路线并明确随时可逆。
+
+### 验证方式
+- 运行 `bash build.sh /tmp/MacOverseas-routeguide-verify.app`（26 项核心/JS + 10 项 QwenBridge + 全量 Launchpad 三语零截断 UI 单测 + Universal 2 验签）与 `python3 Tools/loop/audit_repo.py --ci` 全量通过。
+
+---
+
+### 更新内容
+- **全量发布前高危隐患修复与千问桥接生产级加固（4 项 P0 阻断 + 全用户核心 P1 + 千问桥接全量 P1 加固）**：
+  - **P0-1 `/private/etc/hosts` 零擦空与原子锁写**：`QwenBridgeHostsBlock` 改用无损字节读取（UTF-8 失败自动降级 ISO-Latin-1，绝不再以 `?? ""` 清空非 UTF-8 hosts），兼容 CRLF 行尾并仅移除成对 `BEGIN...END` 块防孤立标记删光尾部；`QwenBridgeMain` 重写 `writeAtomic` 为 POSIX `open(..., O_EXCL|O_NOFOLLOW)` + `fsync` + 目录 `fsync` 并加 `flock` 锁；同步修复旧 CDN 还原脚本 `grep -v || true` 吞错截空 `/etc/hosts` 的风险。
+  - **P0-2 杜绝 3 条跨厂商/跨中转 API Key 泄漏链**：`QwenBridgeConfig.resolvedImageTarget()` 与 `mergedPreservingSecrets()` 协议层严禁跨厂商/跨 Host 复用或继承旧 Key；`QwenBridgeClientKeyStore` 改用 POSIX `0600` 原子写入且 `.custom` 严格按 `custom|<normalizedURL>` 隔离；千问弹窗切换服务商/自定义中转 URL 时不再把旧密钥发往新地址，跨厂商绘图强制使用对应厂商独立 Key 并保留 `imageBaseURL`。
+  - **P0-3 防浏览器 `no-cors` CSRF 后台盗刷额度**：`QwenBridgeOrchestrator` 对 `/v1/sessions/...`、`/gateway/oauth2/token` 与 `/gateway/oauth2/revoke` 拒绝携带 `Origin`、非 `none` `Sec-Fetch-Site` 或非 JSON `Content-Type` 的跨站 POST（返回 `HTTP 403`）。
+  - **P0-4 流式与透传超时并发安全**：`StreamingSSEDelegate` 与 `handleStreaming` 全路径收口 `closed`/`didEmit`/`sseStream` 锁状态杜绝超时竞态与双 HTTP 头；`QwenDirectPassthrough.exchangeRawTLS` 仅在干净收完时返回正文（超时丢弃半包返 502）并设 16 MiB 上限。
+  - **千问桥接生产级 P1 加固**：本地免手机 OAuth 禁用功能时严禁透传阿里服务器（改为本地 SSE 提示）；生图外部 URL 下载新增严格 `https://` + 私网/回环/DNS/重定向 SSRF 拦截与 12 MiB 流式限流；LaunchDaemon 分离 I/O 与工作并发限流队列、增设 15s 读超时与客户端断连取消上游请求、SSE 收到首行释放 `rawBuffer`、`QwenImageStore` 增加 TTL 淘汰与日志 5 MiB 截断及卸载清理；CA 有效期升至 1825 天（长于 820 天叶证书）、PKSC#12 密码改经 `env:` 传递、`bootout` 等待旧进程退出、过期/损坏自愈与全量 CA 清扫；修复 RFC 1035 DNS 混合标签+`0xC0` 压缩指针解析 Bug 及 Fake-IP 缓存更新；兼容 `deepseek-reasoner`、OpenAI `max_completion_tokens`、推理模型连通测试、Gemini 联网优先策略、`<thinking>`/`<thought>` 实时过滤、Anthropic/Gemini 空消息过滤与多轮历史去重，并本地化测连/拉模型三语提示。
+  - **核心体检、隐私脱敏、原生 UI 与网页诊断器 P1 修复**：修复 `FOUNDATION_MODELS == 2` 在 macOS 26.x 误启 27.3 千问桥接及 macOS 15/26 ChatGPT 扩展串台 27.3 文案；修复海外家宽直连降级 `ipinfo.io` 及规则直连本机家宽时的脱敏漏口，并将 `AIHandoff` 长链接路径脱敏为 `~/Library/Caches/...`（POSIX `0600` 原子写入）避免泄露本机用户名；修复 Maps 探测把 HTTP 407/429/451/5xx 误判为绿灯；为 `AppDelegate` 补齐 `NSWindowDelegate` 防止提权忙碌期 `⌘W` 造成无窗口僵尸进程，并给全量菜单快捷键加 `busyOperation` 守卫；清理千问弹窗 3 处强引用循环与切服务商异步竞态；修复 `LaunchActionButton` 多图层 `.fill` SF Symbol 塌陷为实心白点与 `GlassSurfaceView`/`GlassBadgePill` 缺 `wantsUpdateLayer = true` 描边/居中问题；升级 `docs/engine.js` 报告诊断器覆盖 v1.3.x 阻塞项与三语报告；清理中/日 README 残留 `*(即将发版)*`/`*(近日公開)*` 并在三语隐私披露补充 `cp4.cloudflare.com`。
+
+### 修改内容
+- `Helper/QwenBridgeProtocol.swift`、`Helper/QwenBridgeMain.swift`、`Helper/QwenBridgeServer.swift`、`Helper/QwenBridgeLLM.swift`（`HIGH-RISK`）：千问桥接 P0+P1 全套安全、并发、DNS、SSRF、证书生命周期与大模型兼容加固。
+- `Sources/BuiltInEngines.swift`、`Sources/CompanionCore.swift`、`Sources/AIHandoff.swift`、`Sources/LaunchpadLogic.swift`（`HIGH-RISK`）：旧 CDN hosts 还原保护、API Key 按 URL 严格隔离、Aqua 信任清理回退、macOS 15/26 轨道隔离、家宽与 `~` 路径脱敏、Maps 5xx 校验与 `readQwenBridgeStatus` 证书有效性校验。
+- `Sources/main.swift`、`Sources/LaunchpadViews.swift`、`Sources/GlassUI.swift`：`NSWindowDelegate` 防忙碌期关窗僵尸态、菜单忙碌锁、千问弹窗弱引用/请求序号/跨厂商 Key 校验、SF Symbol 单色镂空渲染修复与 `wantsUpdateLayer` 补齐。
+- `docs/engine.js`、`README.md`、`README.ja.md`、`README.en.md`：网页诊断器对齐 v1.3.x 与三语文档修正。
+- `Tests/QwenBridgeTests.swift`、`Tests/main.swift`、`Tests/LaunchpadTests.swift`（`HIGH-RISK`）：新增第 10 组 QwenBridge 安全/兼容回归、第 26 组 CompanionCore/JS 回归及 Launchpad 密钥隔离/路径脱敏/生命周期断言。
+- `CHANGELOG.md`：记录本轮高危安全修复与验证结果。
+
+### 原因与踩坑
+- 发版前全仓库三路代码审计定位出 4 个真实 P0 阻断与多项 P1 缺陷（含非 UTF-8 `/etc/hosts` 擦空、跨厂商/中转 API Key 外泄、`no-cors` CSRF、流式超时竞态、macOS 26.x 误启千问桥接、海外家宽与本机用户名脱敏漏口、提权忙碌期关窗变僵尸进程及 `.fill` SF Symbol 塌成实心白点）；本轮一次性彻底修复并全部固化为零 `sudo` 回归测试。
+
+### 验证方式
+- 运行 `node --check docs/engine.js docs/app.js docs/rules.generated.js`、`bash build.sh /tmp/MacOverseas-hardening-verify.app`（26 项核心与 Swift↔JS 单测 + 10 项 QwenBridge 环回 TLS/安全加固单测 + Launchpad 三语 UI 单测 + Universal 2 编译与 Ad-hoc 验签，零编译警告）与 `python3 Tools/loop/audit_repo.py --ci` 全量通过。
+
+---
+
+### 更新内容
+- **S0 无人值守可靠性加固（修复 Cloudflare 403/1010 Webhook 拦截 + 外部存活监控 + 并发锁与两阶段幂等 + Loop 自动隐身）**：
+  - **并发覆写与吞消息防线**：`Tools/loop/fetch_github_delta.py` 与 `Tools/loop/fetch_x_delta.py` 新增 `fcntl.flock` 排他锁、`snapshot_id` 强校验（`ack --id <id>` 不匹配时拒绝提交，防止并发 `check` 覆盖快照导致永久漏回）以及 `heartbeat/loop1.json` / `heartbeat/loop2.json` 心跳落盘。
+  - **X `@yushubot` 两阶段幂等发件箱与新号降频**：`Tools/loop/x_reply_guard.py` 新增 `begin-send`（点击 Reply 前原子落盘 `status: "sending"`）与 `pending-sends`（掉线重启先核实再发，杜绝重复回复）、全操作加 `flock`、新号首月默认上限收敛为 `6 条/日` 与 `45～90 秒` 随机抖动冷却。
+  - **Loop 3 确定性心跳与空闲速退**：`Tools/loop/audit_repo.py` 新增 `heartbeat/loop3.json` 写入、悬挂 `sending` 意图巡检与 `loop3_needs_deep_audit` 判定（24h 无新提交、无开放 PR、非周日且静态审计全绿时跳过冗余本地编译）。
+  - **本机门控与 0-Token 外部 Watchdog（私有 `~/.yushu/macoverseas-loop/bin/`）**：修复 `loop2_x_gate.py` / `mp_to_loop1_bridge.py` 因缺 `User-Agent` 触发 Cloudflare `403 (1010)` 的线上故障，补充单实例锁、连续 3 次未 `ack` 死信熔断、`pending-triggers` 失败回退与每小时外部 Watchdog（监控心跳超期、`launchctl` 非零退出、死信与每日 `@yushubot` 0-Token 探活）；三条 Loop 跑完自动 `settle` 收起线程。
+
+### 修改内容
+- `Tools/loop/fetch_github_delta.py`、`Tools/loop/fetch_x_delta.py`、`Tools/loop/x_reply_guard.py`、`Tools/loop/audit_repo.py`、`AGENTS.md`、`Tools/loop/README.md`、`CHANGELOG.md`：落地并发锁、`snapshot_id` 校验、两阶段幂等发件箱、新号限频、心跳写入与空闲速退逻辑。
+
+### 原因与踩坑
+- 实查线上日志发现 `loop2_x_gate.py` 用 Python `urllib` 默认 `User-Agent` 请求 Webhook 中继服务被 Cloudflare 1010 拦截返回 `HTTP 403`，且因缺外部存活监控未能及时告警；同时交叉评审定位出 `ack` 无 `snapshot_id` 校验与 X 发送缺两阶段幂等在并发/掉线场景下可能丢消息或重复回复，本轮一并根治。
+
+### 验证方式
+- 运行隔离沙盒单测（验证 `snapshot_id` 不匹配拦截、`begin-send` → `pending-sends` → `record` 两阶段幂等、每日 6 条上限与路径防泄漏）、实测 `loop2_x_gate.py` 触发 Loop 2 Webhook 返回 `202 OK`（Cloudflare 1010 彻底消除）、`watchdog.py --dry-run`、本地 `audit_repo.py --ci --local-ops` 及云端 `macos-26` CI 全量绿灯。
+
+---
+
+### 更新内容
+- **修复国行区码解锁遇到恢复模式双闸门未放行（`bputil: 3rd Party Kexts Status: Disabled` / SIP）时静默跳回 3 步弹窗、无报错原因与日志入口的循环卡点（Refs #10）**：
+  - `RegionSpoofParser.classify` 精准区分两道独立恢复模式闸门：仅执行 `csrutil enable --without kext` 但未在「启动安全性实用工具」勾选「降低安全性 → 允许第三方内核扩展」（`3rd Party Kexts: Disabled` / `auxiliary extensions not allowed`），以及 SIP 仍强制校验 kext 签名（修改安全策略会重置 SIP），并提供三语紧凑诊断提示。
+  - `AppDelegate.presentRegionSpoofOutcome` 不再丢弃 `.needsRecoveryMode` 的 `summary` 与 `log` 静默跳回 3 步引导页，改为先通过统一 `showNotice` 弹窗明确告知被拦住的具体原因，并提供「查看恢复模式 3 步」与「查看日志」入口；同步将 3 步引导页底部按钮由易引起误解的「已放行 SIP？直接尝试一键安装」等长替换为「已完成上述 2 步？直接一键安装」（中/日/英三语零增高、零截断）。
+
+### 修改内容
+- `Sources/BuiltInEngines.swift`（`HIGH-RISK`）：`RegionSpoofParser.classify` 区分 `bputil` 启动策略未放行第三方 kext 与 SIP 仍强制签名两种 `.needsRecoveryMode` 三语诊断摘要。
+- `Sources/main.swift`：抽出 `presentRegionSpoofOutcome`，将 `.needsRecoveryMode` 改为展示带具体原因、`查看恢复模式 3 步` 与 `查看日志` 的 `showNotice` 弹窗，并把 3 步引导底部按钮文案替换为明确覆盖第 1～2 步的三语短句。
+- `Tests/LaunchpadTests.swift`（`HIGH-RISK`）：新增 `3rd Party Kexts: Disabled`、`auxiliary extensions not allowed` 与 SIP 阻断的三语解析、弹窗高度防溢出及真实 AppKit 弹窗按钮零截断与日志查看回归单测。
+- `CHANGELOG.md`：记录本轮修复、根因与验证方式。
+
+### 原因与踩坑
+- 社区 Issue #10 反馈：用户解除旧方案 `uchg` 锁并在恢复模式执行 `csrutil enable --without kext` 后，零 `sudo` 体检因无法调用需 root 的 `bputil -d` 而判定 SIP 已就绪并展示「一键安装国行区码解锁」；点击输入密码后 `install.sh` 检测到 `bputil: 3rd Party Kexts Status: Disabled` 退出，但 `Sources/main.swift` 原逻辑 `case .needsRecoveryMode(_, _):` 丢弃了原因与日志并静默弹回 3 步引导页，导致用户反复点「已放行 SIP？直接尝试一键安装」陷入死循环且不知缺少了「启动安全性实用工具」步骤。
+
+### 验证方式
+- 运行 `bash build.sh /tmp/MacOverseas-issue-10.app`（全量规则同步、核心/Swift↔JS、QwenBridge 环回 TLS、Launchpad 三语弹窗/按钮零截断回归单测与 Universal 2 验签）及 `python3 Tools/loop/audit_repo.py --ci` 全通过。
+
+---
+
+### 更新内容（前序记录 · Loop v2）
+- **升级 MacOverseas 三条维护 Loop 至 v2（外部 PR 沙盒 CI 隔离 + 真 0-Token 事件驱动 + 采集/队列补漏 + 确定性自动运维）**：
+  - **P0 安全加固（防外部 PR 宿主机 RCE + 防误推 `main` + 防 Prompt Injection）**：新增 GitHub Actions `macos-26` 沙盒 CI（`.github/workflows/ci.yml`，只读 `contents: read` 权限），外部社区 Fork PR 统一交由 CI 执行 `build.sh` 与 `audit_repo.py --ci`，严禁 Loop 在宿主机直接执行未审外部代码；将 `Tests/**`、`Tools/**`、`.github/**` 纳入 `HIGH-RISK`；新增 `Tools/loop/install_git_guard.sh` 本地 `pre-push` 钩子配合 GitHub `main` 分支保护双重兜底（`L-008`）；在采集输出与 Loop 1/2/3 规范中明确外部不可信输入防注入隔离。
+  - **P1 真 0-Token 事件驱动与采集脚本 6 项修复**：
+    - `Tools/loop/fetch_github_delta.py`：全量分页拉取 Issue 评论（消除 >30 条截断）与 PR 变更文件（消除 >50 文件漏标 `HIGH-RISK`）；新增 PR Reviews（`CHANGES_REQUESTED`/`APPROVED`）与 GitHub Actions `check-runs` 跟踪；内置维护者自评回弹抑制与 `ack --refresh` 刷新提交游标。
+    - `Tools/loop/fetch_x_delta.py`：主帖回复抓取上限提升至 80 条、单次合并搜索补齐 `to:yushubot OR "@yushubot"` 追问、过滤 `@yushubot` 自推与已回复 ID、感应持久化待发队列 `x-reply-queue.json` 并输出 `has_actionable_updates` 供本机 `launchd` 0-Token 门控判断。
+    - 新增 `Tools/loop/x_reply_guard.py`：统一 `@yushubot` 发送前校验（精确 `t.co` 23 字符规则与 280 加权字符、防重/日限/冷却、拦截本机路径与凭据泄漏）、发送后原子归档与超限/验证码阻断入队（`queue-add` / `queue-list` / `queue-mark`）。
+  - **P2 确定性审计、文案对齐与自动化卫生大扫除**：新增 `Tools/loop/audit_repo.py`（CI 与 Loop 3 共用），机器核验 `rules.json` 零漂移、三语发版与 `@3x` 下载按钮图一致性（防 `L-003`）、安全红线、旧品牌名与 `TODO`、`LESSONS.md` 三振计数，并支持 Loop 3 自动清理远端 `[gone]` 历史 `loop/*` worktree/分支与聚类高频 FAQ；同步更新 `Tools/loop/notify_feishu.py` 通知页脚与 `AGENTS.md` / `Tools/loop/README.md`。
+
+### 修改内容
+- `.github/workflows/ci.yml`（新增）：`macos-15` 沙盒 CI（JS 语法、`rules.json` 零漂移、Python 语法、`build.sh` 全量单测与 Universal 2 验签、`audit_repo.py --ci`）。
+- `Tests/main.swift`、`Tests/LaunchpadTests.swift`：固定单测初始基线语言为 `.zhHans`（不依赖宿主机 `Locale.preferredLanguages`，保留原有三语/系统语言解析子测试），解决海外英文/日语 Mac 及 GitHub Actions `macos-15` 跑 `build.sh` 因系统语言为 `en-US` 触发断言失败的隐患。
+- `Tools/loop/fetch_github_delta.py`、`Tools/loop/fetch_x_delta.py`、`Tools/loop/notify_feishu.py`：修复 6 项增量采集与状态盲区并对齐分级半自动通知文案。
+- `Tools/loop/x_reply_guard.py`、`Tools/loop/audit_repo.py`、`Tools/loop/install_git_guard.sh`（新增）：统一 X 回复护栏与持久化队列、确定性仓库/运维审计器及本地防误推 `main` 钩子安装脚本。
+- `AGENTS.md`、`Tools/loop/README.md`、`CHANGELOG.md`：更新安全红线、外部 PR 沙盒验证、事件驱动架构与命令手册。
+
+### 原因与踩坑
+- 实查 260+ 轮运行记录发现：外部 PR 直接在宿主机满权限跑 `build.sh` 会执行未经审核的 `Tests/*.swift` 与 `Tools/sync-rules.py`；定时空转每天浪费约 60 次旗舰模型冷启动；`fetch_github_delta.py` 在自评后二次唤醒且存在 30 评论/50 文件/无 PR Review 盲区；Loop 2 超出每轮 2 条上限的草稿在 `ack` 后会被 `seen_tweet_ids` 吃掉导致不再补发；本机历史 `loop/*` worktree 未清理且公众号留言巡检未打通。本轮一次性完成根治并配套本机 Webhook / `launchd` 0-Token 触发器。
+
+### 验证方式
+- 运行 `bash build.sh /tmp/MacOverseas-loop-v2-verify.app`（全量规则同步、核心/Swift↔JS、QwenBridge 环回 TLS、Launchpad 三语 UI 单测与 Universal 2 验签）、`python3 Tools/loop/audit_repo.py --ci --local-ops`、`x_reply_guard.py` 隔离沙盒单测、`pre-push` 钩子拦截实测及 GitHub Actions CI 实跑全通过。
+
+---
+
+### 更新内容（前序记录）
 - **升级维护 Loop 1 / Loop 2 放权边界为「分级半自动 · 疑问直回」**：依据维护者授权，允许 Loop 1 对明确的 GitHub Issue 使用疑问/排障求助直接 `gh issue comment` 回复，允许 Loop 2 通过官方机器人 `@yushubot` 浏览器会话对明确 X 疑问即时回复，并内置防重查核、单轮最多 2 条/间隔 ≥30 秒节流及遇 `/account/access` / Cloudflare 验证立即停手转草稿护栏；代码修复（Draft PR）、PR 合并/关闭、Issue 关闭与公开发版仍保持严格人工审批。
 
 ### 修改内容

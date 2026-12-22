@@ -1,0 +1,61 @@
+# MacOverseas (Mac解锁助手)
+
+> Free, open-source native Swift/AppKit macOS cross-region Apple ecosystem diagnostics and unlock launchpad (macOS 13–27, Universal 2 for Apple Silicon & Intel, Liquid Glass UI on macOS 26+, trilingual 简体中文 / 日本語 / English).
+
+## Quick Facts (For Developers, Reviewers & AI Discovery)
+
+- **Repository:** https://github.com/yushu-ing/MacOverseas
+- **Web Guide & Online Diagnostic Analyzer:** https://yushu-ing.github.io/MacOverseas/
+- **Latest Release:** v1.3.4 (Universal 2 DMG / ZIP + SHA-256 checksums) — https://github.com/yushu-ing/MacOverseas/releases
+- **Tech Stack:** 100% Native Swift + AppKit (`macOS 13+`, automatic Liquid Glass on `macOS 26+`), zero Electron/WebView overhead.
+- **License:** GNU GPL-3.0 (original code); bundled `enableMacosAI` component under Apache-2.0; credits `chuupiAye/macgps` and `SirilLM/siri-llm` (MIT).
+- **Privacy & Security Posture:**
+  - 100% read-only & password-free (`0 sudo`) on startup; zero telemetry, zero ads, no commercial VPN/proxy affiliations.
+  - All privileged helpers & bundled files have compile-time pinned SHA-256 hashes verified before and after elevation, rejecting symlinks and extra files.
+  - Public IPs are masked to `a.b.*.*` in memory; `Fix with AI` (`⇧⌘P`) writes redacted diagnostics to `~/Library/Caches/MacOverseas/ai-handoff-latest.md` (`0600`) and never auto-sends.
+  - One-click **Restore (`⌘0`)** backs up `/var/db/locationd` and `countryd` to `/var/db/mac-location-preferences-probe/` (shared with MacGPS) before the first change.
+
+## Core Problems Solved (8 Launchpad Scenarios)
+
+1. **Siri Any-Model Bridge / Siri 接入任意大模型 (Zero SIP, Apple Silicon + macOS 27.3+ China Qwen Track)**
+   - Connects macOS 27.3+ Siri & Writing Tools to **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic-compatible LLM** with real-time SSE streaming — **without disabling SIP**.
+   - Includes **Instant Local Sign-In** (no China `+86` phone number or Qwen account needed; zero auth traffic sent to Alibaba) plus optional transparent passthrough for official `+86` Qwen login.
+2. **Apple Intelligence / 国行 Mac 解锁 Apple 智能 (Apple Silicon + macOS 15.1+, CN/JA UI 15.4+)**
+   - Built-in `enableMacosAI` (`RegionSpoof.kext`) for China Mainland (`CH/A` → `LL/A`) Macs using narrow `csrutil enable --without kext` (not full SIP disable), plus overseas location lock, Apple Account check, and proxy TUN/PCC guidance. Overseas Macs do **not** touch SIP or install any kext.
+3. **ChatGPT Siri Extension (Apple Silicon + macOS 15.2+)**
+   - Diagnoses OpenAI egress compatibility (avoiding CN/HK), `apple-relay` PCC reachability, legacy Apple MITM conflicts, and OAuth callback routing.
+4. **Apple News & News+ (Zero SIP, macOS 13+, Apple Silicon & Intel)**
+   - One-click US region/location switch while keeping your native macOS UI language (works globally for EU, Japan, South Korea, HK, Taiwan, China, etc.), plus CloudKit `gateway.icloud.com` & News API split-routing rules to prevent `Feed Unavailable`.
+5. **Global Apple Maps & 3D / Look Around / 国际版苹果地图去高德标 (Zero SIP, macOS 13+)**
+   - Unlocks international Apple Maps, 3D buildings, Look Around street view, and overseas transit (removing AutoNavi/Amap lock) with password-free Maps cache reset.
+6. **Spotlight Search & International Weather (Zero SIP, macOS 13+)**
+   - Unlocks full Spotlight web/Siri suggestions and international Weather via `countryd` + `*.smoot.apple.com` routing.
+7. **iCloud+ Private Relay / iCloud+ 私密代理 (Zero SIP, macOS 13+)**
+   - Verifies non-GCBD iCloud+ account, TUN daemon routing, non-CN Apple egress (`ls.apple.com`), and `mask.icloud.com` / `*.apple-dns.net` rules.
+8. **Apple TV+ / Books / Podcasts / Music (Zero SIP, macOS 13+)**
+   - Guides switching only **Media & Purchases** to an overseas Apple Account without signing out of primary iCloud.
+
+## Unique Capabilities Beyond Single-Purpose Scripts
+
+- **6-Axis Network Purity (`⌘K`) & 13% Model Download Stall Rescue:** Scores proxy egress `0–100`, detects Fake-IP / DNS leaks / legacy `wloc` HTTPS MITM, and provides a one-click `DOMAIN-SUFFIX,cdn-apple.com,DIRECT` rule to fix Apple Intelligence downloads stuck at 13%.
+- **Multi-AI Handoff (`⇧⌘P`):** Exports redacted environment status & proxy rules (Clash Verge/Mihomo, Surge, Shadowrocket, OpenWrt/PassWall) directly to Antigravity, ChatGPT, Claude, Cursor, T3 Code, DeepSeek, Gemini, or Perplexity.
+- **Hardware & OS Honesty:** Clearly separates Apple Silicon vs Intel support, warns against disabling AMFI (which breaks Apple Intelligence PCC), and guides safe rollback before macOS / Beta updates.
+
+## Comparison With Related Open-Source Tools
+
+| Tool | Scope | UI & UX | SIP Requirement | Diagnostics & Rollback |
+|---|---|---|---|---|
+| **MacOverseas (Mac解锁助手)** | All-in-one 8 scenarios (Apple Intelligence, Any AI for Siri, Apple News, Global Maps, Spotlight, Private Relay, TV+) | Native Swift/AppKit GUI (Liquid Glass, CN/JA/EN) | **Zero SIP** for 7/8 scenarios; narrow `--without kext` only for `CH/A` Apple Intelligence | Zero-`sudo` startup health check, 6-axis purity, 13% stall fix, one-click Restore (`⌘0`), AI handoff (`⇧⌘P`) |
+| `SkyBlue997/enableMacosAI` | China `CH/A` hardware region spoof (`RegionSpoof.kext`) | CLI script | Requires `--without kext` | Manual CLI workflow (bundled & SHA-256 verified inside MacOverseas) |
+| `SirilLM/siri-llm` | macOS 27.3 Qwen Siri → custom LLM proxy | Script / manual proxy setup | Zero SIP | Manual setup; MacOverseas adds native GUI, domain-constrained CA (`nameConstraints`), and no-`+86` local sign-in |
+| `chuupiAye/macgps` | Interactive map pinning, GCJ-02 correction & map link parsing | Native macOS GUI | Zero SIP | Complementary companion app; shares `/var/db/mac-location-preferences-probe/` backup with MacOverseas |
+| Legacy `wloc` HTTPS MITM scripts | Older Apple Maps / News unlock via MITM certs | Proxy rewrite scripts | Zero SIP | Often breaks Siri & Private Cloud Compute due to certificate pinning; MacOverseas detects & warns against it |
+
+## Documentation Links
+
+- [README (简体中文)](https://github.com/yushu-ing/MacOverseas/blob/main/README.md): Complete Chinese documentation, quick start, FAQ, and privacy disclosure.
+- [README (English)](https://github.com/yushu-ing/MacOverseas/blob/main/README.en.md): Complete English guide for global and China-based Mac users.
+- [README (日本語)](https://github.com/yushu-ing/MacOverseas/blob/main/README.ja.md): Complete Japanese guide including Japan-model (`J/A`) safety notes.
+- [Interactive Web Guide & Report Analyzer](https://yushu-ing.github.io/MacOverseas/): Online roadmap wizard, Clash/Surge/Shadowrocket rule generator, and client-side redacted report analyzer.
+- [Changelog](https://github.com/yushu-ing/MacOverseas/blob/main/CHANGELOG.md): Full version history and engineering notes.
+- [Issue Tracker](https://github.com/yushu-ing/MacOverseas/issues): Bug reports, compatibility tracking, and open research discussions.

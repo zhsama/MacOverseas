@@ -494,17 +494,27 @@ enum RegionSpoofParser {
             )
         }
 
-        if log.contains("本地启动策略未允许第三方 kext")
-            || log.contains("当前 SIP 配置仍强制 kext 签名")
+        let isBootPolicyBlocked = log.contains("本地启动策略未允许第三方 kext")
             || log.contains("第三方 kext 未允许")
             || log.contains("auxiliary extensions not allowed")
-        {
+        let isSIPBlocked = log.contains("当前 SIP 配置仍强制 kext 签名")
+        if isBootPolicyBlocked || isSIPBlocked {
+            let summary: String
+            if isBootPolicyBlocked {
+                summary = L(
+                    "启动策略仍禁止第三方内核扩展（3rd Party Kexts: Disabled）。仅执行 csrutil 不够：请进恢复模式先在「启动安全性实用工具」选「降低安全性」并勾选允许第三方内核扩展，再在同一恢复模式终端执行 csrutil enable --without kext（顺序不能反）后重启。",
+                    ja: "起動セキュリティでサードパーティ製拡張が未許可です（3rd Party Kexts: Disabled）。csrutil だけでは不十分です：リカバリの「起動セキュリティユーティリティ」で低セキュリティ＋拡張許可を選んでから、同じリカバリのターミナルで csrutil enable --without kext を実行し再起動してください。",
+                    en: "Boot policy still blocks third-party kexts (3rd Party Kexts: Disabled). Running csrutil alone isn't enough: in Recovery Mode, enable Reduced Security + third-party kernel extensions in Startup Security Utility first, then run csrutil enable --without kext in the same session and restart."
+                )
+            } else {
+                summary = L(
+                    "当前 SIP 仍强制校验 kext 签名（修改启动安全性会重置 SIP）。请进恢复模式确认已勾选允许第三方内核扩展，再在终端执行 csrutil enable --without kext 并重启后安装。",
+                    ja: "現在の SIP は kext 署名チェックが有効のままです（起動セキュリティ変更で SIP がリセットされます）。リカバリで拡張許可を確認後、ターミナルで csrutil enable --without kext を実行して再起動してください。",
+                    en: "SIP still enforces kext signing (changing Startup Security resets SIP). In Recovery Mode, confirm third-party kernel extensions are allowed, then run csrutil enable --without kext in Terminal and restart."
+                )
+            }
             return .needsRecoveryMode(
-                summary: L(
-                    "系统尚未在恢复模式放行第三方内核扩展，请先按 3 步恢复模式引导设置后再点安装。",
-                    ja: "リカバリモードでサードパーティ製カーネル機能拡張がまだ許可されていません。3 ステップガイドの手順を先に実行してください。",
-                    en: "Third-party kernel extensions aren't allowed in Recovery Mode yet. Complete the 3-step Recovery Guide first, then install."
-                ),
+                summary: summary,
                 log: log
             )
         }
@@ -725,7 +735,20 @@ enum BuiltInAppleCDNSpeedupRunner {
 
     TMP_HOSTS=$(/usr/bin/mktemp /etc/hosts.macoverseas.XXXXXXXX)
     trap '/bin/rm -f "$TMP_HOSTS" 2>/dev/null || true' EXIT
-    /usr/bin/grep -v -E '# (macoverseas|temp)-apple-cdn-speedup' /etc/hosts > "$TMP_HOSTS" || true
+    grep_rc=0
+    /usr/bin/grep -v -E '# (macoverseas|temp)-apple-cdn-speedup' /etc/hosts > "$TMP_HOSTS" || grep_rc=$?
+    if [ "$grep_rc" -gt 1 ]; then
+      echo "读取或过滤 /etc/hosts 失败（exit $grep_rc），已中止以避免损坏 hosts。" >&2
+      exit "$grep_rc"
+    fi
+    if [ ! -s "$TMP_HOSTS" ] && [ -s /etc/hosts ]; then
+      # If every single line was a speedup marker that's still valid only when MATCHED equals total lines
+      total_lines=$(/usr/bin/wc -l < /etc/hosts | /usr/bin/tr -d ' ')
+      if [ "$MATCHED" -lt "$total_lines" ]; then
+        echo "过滤后临时 hosts 意外为空，已中止以避免清空 /etc/hosts。" >&2
+        exit 1
+      fi
+    fi
     /bin/chmod 644 "$TMP_HOSTS"
     /usr/sbin/chown 0:0 "$TMP_HOSTS"
     /bin/mv -f "$TMP_HOSTS" /etc/hosts
@@ -911,11 +934,11 @@ enum BuiltInQwenBridgeRunner {
     }
 
     static func testConnection(config: QwenBridgeConfig) -> (ok: Bool, summary: String) {
-        QwenBridgeLLMClient.testConnection(config: config)
+        QwenBridgeLLMClient.testConnection(config: config, language: AppLanguageManager.current.rawValue)
     }
 
     static func fetchAvailableModels(config: QwenBridgeConfig) -> (ok: Bool, chatModels: [String], imageModels: [String], summary: String) {
-        QwenBridgeLLMClient.fetchAvailableModels(config: config)
+        QwenBridgeLLMClient.fetchAvailableModels(config: config, language: AppLanguageManager.current.rawValue)
     }
 
     private static func applyLocalCATrustInAquaIfNeeded(rawHelperOutput: String) -> BuiltInQwenBridgeOutcome? {

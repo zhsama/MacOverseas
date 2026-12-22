@@ -420,6 +420,26 @@ enum QwenBridgeHostsBlock {
         return cleaned != content
     }
 
+    /// Reads `/private/etc/hosts` (or a test path) without losing non-UTF-8 bytes (e.g., GBK/Shift-JIS comments).
+    /// A missing or unreadable file must never be treated as an empty configuration.
+    static func readHostsFileLossless(at path: String = "/private/etc/hosts") throws -> (content: String, encoding: String.Encoding) {
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        if let utf8 = String(data: data, encoding: .utf8) {
+            return (utf8, .utf8)
+        }
+        if let latin1 = String(data: data, encoding: .isoLatin1) {
+            return (latin1, .isoLatin1)
+        }
+        throw QwenBridgeCertError.commandFailed("无法安全解码 hosts 文件：\(path)")
+    }
+
+    static func encodeHostsContent(_ content: String, encoding: String.Encoding) -> Data {
+        if encoding == .isoLatin1, let d = content.data(using: .isoLatin1) {
+            return d
+        }
+        return Data(content.utf8)
+    }
+
     static func removeBlock(from content: String) throws -> String {
         var lines = content.components(separatedBy: "\n")
         let begin = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces) == QwenBridgeConstants.hostsBeginMarker }
@@ -543,12 +563,15 @@ enum QwenBridgeCertTool {
         try csrConfigText.write(toFile: csrCfg, atomically: true, encoding: .utf8)
         try extConfigText.write(toFile: extCfg, atomically: true, encoding: .utf8)
 
-        try runOpenSSL(["req", "-x509", "-sha256", "-newkey", "rsa:2048", "-nodes", "-days", "820", "-keyout", caKey, "-out", caCrt, "-config", caCfg])
+        try runOpenSSL(["req", "-x509", "-sha256", "-newkey", "rsa:2048", "-nodes", "-days", "1825", "-keyout", caKey, "-out", caCrt, "-config", caCfg])
         try runOpenSSL(["req", "-sha256", "-newkey", "rsa:2048", "-nodes", "-keyout", leafKey, "-out", leafCSR, "-config", csrCfg])
         try runOpenSSL(["x509", "-req", "-sha256", "-in", leafCSR, "-CA", caCrt, "-CAkey", caKey, "-CAcreateserial", "-out", leafCrt, "-days", "820", "-extfile", extCfg])
 
         let pass = randomHex(bytes: 24)
-        try runOpenSSL(["pkcs12", "-export", "-inkey", leafKey, "-in", leafCrt, "-certfile", caCrt, "-out", leafP12, "-passout", "pass:\(pass)"])
+        try runOpenSSL(
+            ["pkcs12", "-export", "-inkey", leafKey, "-in", leafCrt, "-certfile", caCrt, "-out", leafP12, "-passout", "env:MACOVERSEAS_P12_PASS"],
+            extraEnvironment: ["MACOVERSEAS_P12_PASS": pass]
+        )
 
         let fpOut = try runOpenSSL(["x509", "-in", caCrt, "-noout", "-fingerprint", "-sha1"])
         let sha1 = fpOut
@@ -618,13 +641,59 @@ enum QwenBridgeCertTool {
         return result
     }
 
+    /// Returns true if the PEM certificate at `pemPath` is currently valid and has at least `minRemainingDays` left.
+    static func isCertificateValid(atPEMPath pemPath: String, minRemainingDays: Int = 30) -> Bool {
+        guard FileManager.default.fileExists(atPath: pemPath) else { return false }
+        let seconds = max(0, minRemainingDays) * 86_400
+        do {
+            _ = try runOpenSSL(["x509", "-in", pemPath, "-noout", "-checkend", "\(seconds)"])
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Returns true if the leaf certificate inside `p12Path` can be extracted and has at least `minRemainingDays` left.
+    static func isPKCS12LeafValid(atP12Path p12Path: String, passphrase: String, minRemainingDays: Int = 30) -> Bool {
+        guard FileManager.default.fileExists(atPath: p12Path), !passphrase.isEmpty else { return false }
+        let seconds = max(0, minRemainingDays) * 86_400
+        do {
+            let pem = try runOpenSSL(
+                ["pkcs12", "-in", p12Path, "-clcerts", "-nokeys", "-passin", "env:MACOVERSEAS_P12_PASS"],
+                extraEnvironment: ["MACOVERSEAS_P12_PASS": passphrase]
+            )
+            guard pem.contains("-----BEGIN CERTIFICATE-----") else { return false }
+            let proc = Process()
+            let inPipe = Pipe()
+            let outPipe = Pipe()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/openssl")
+            proc.arguments = ["x509", "-noout", "-checkend", "\(seconds)"]
+            proc.standardInput = inPipe
+            proc.standardOutput = outPipe
+            proc.standardError = outPipe
+            try proc.run()
+            inPipe.fileHandleForWriting.write(Data(pem.utf8))
+            try? inPipe.fileHandleForWriting.close()
+            _ = outPipe.fileHandleForReading.readDataToEndOfFile()
+            proc.waitUntilExit()
+            return proc.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
     @discardableResult
-    private static func runOpenSSL(_ args: [String]) throws -> String {
+    private static func runOpenSSL(_ args: [String], extraEnvironment: [String: String]? = nil) throws -> String {
         let proc = Process()
         let outPipe = Pipe()
         let errPipe = Pipe()
         proc.executableURL = URL(fileURLWithPath: "/usr/bin/openssl")
         proc.arguments = args
+        if let extraEnvironment {
+            var env = ProcessInfo.processInfo.environment
+            for (k, v) in extraEnvironment { env[k] = v }
+            proc.environment = env
+        }
         proc.standardOutput = outPipe
         proc.standardError = errPipe
         try proc.run()
@@ -820,8 +889,7 @@ enum QwenProtocol {
     static func parseDataURL(_ raw: String) -> (mime: String, base64: String)? {
         guard raw.hasPrefix("data:"), let comma = raw.firstIndex(of: ",") else { return nil }
         let meta = String(raw[raw.index(raw.startIndex, offsetBy: 5)..<comma])
-        guard meta.lowercased().contains(";base64") else { return nil }
-        let mime = meta.split(separator: ";", maxSplits: 1).first.map(String.init) ?? "image/jpeg"
+        guard let mime = meta.split(separator: ";", maxSplits: 1).first.map(String.init) else { return nil }
         let b64 = String(raw[raw.index(after: comma)...]).trimmingCharacters(in: .whitespacesAndNewlines)
         guard meta == mime + ";base64", let bytes = Data(base64Encoded: b64),
               QwenImageStore.inspectImage(bytes)?.mime == mime else { return nil }
@@ -1420,7 +1488,8 @@ final class QwenSessionStore {
     func recall(sessionID: String, now: TimeInterval = Date().timeIntervalSince1970) -> [QwenMessage] {
         lock.lock()
         defer { lock.unlock() }
-        guard let entry = entries[sessionID], now - entry.updatedAt < ttlSeconds else {
+        entries = entries.filter { now - $0.value.updatedAt < ttlSeconds }
+        guard let entry = entries[sessionID] else {
             return []
         }
         return entry.messages
@@ -1481,6 +1550,11 @@ final class QwenImageStore {
     private var images: [String: QwenStoredImage] = [:]
     private let maxImages = 16
     private let maxSingleBytes = 12 * 1024 * 1024
+    private let ttlSeconds: TimeInterval
+
+    init(ttlSeconds: TimeInterval = 3600) {
+        self.ttlSeconds = ttlSeconds
+    }
 
     static func inspectImage(_ data: Data) -> (mime: String, ext: String, width: Int, height: Int)? {
         guard data.count >= 12 else { return nil }
@@ -1507,7 +1581,7 @@ final class QwenImageStore {
         return (mime, ext, width, height)
     }
 
-    func store(data: Data) -> QwenStoredImage? {
+    func store(data: Data, now: TimeInterval = Date().timeIntervalSince1970) -> QwenStoredImage? {
         guard data.count > 0, data.count <= maxSingleBytes,
               let info = Self.inspectImage(data) else { return nil }
         let id = QwenBridgeCertTool.randomHex(bytes: 16)
@@ -1520,10 +1594,11 @@ final class QwenImageStore {
             height: info.height,
             data: data,
             url: url,
-            createdAt: Date().timeIntervalSince1970
+            createdAt: now
         )
         lock.lock()
         defer { lock.unlock() }
+        images = images.filter { now - $0.value.createdAt < ttlSeconds }
         images[id] = stored
         if images.count > maxImages {
             let sorted = images.sorted { $0.value.createdAt < $1.value.createdAt }
@@ -1534,9 +1609,10 @@ final class QwenImageStore {
         return stored
     }
 
-    func lookup(id: String) -> QwenStoredImage? {
+    func lookup(id: String, now: TimeInterval = Date().timeIntervalSince1970) -> QwenStoredImage? {
         lock.lock()
         defer { lock.unlock() }
+        images = images.filter { now - $0.value.createdAt < ttlSeconds }
         return images[id]
     }
 
@@ -1820,10 +1896,11 @@ enum QwenBridgePortInspector {
     static func isOwnQwenBridgeProcess(rawName: String, executablePath: String) -> Bool {
         let lowerName = rawName.lowercased()
         let lowerPath = executablePath.lowercased()
-        return lowerName.contains("macqwenbr")
-            || lowerName.contains("qwenbridge")
-            || lowerPath.contains("macqwenbridgehelper")
-            || lowerPath.contains("qwenbridge")
+        let canonical = QwenBridgeConstants.helperInstallPath.lowercased()
+        if !lowerPath.isEmpty {
+            return lowerPath == canonical || lowerPath.hasSuffix("/macqwenbridgehelper")
+        }
+        return lowerName == "macqwenbridgehelper" || lowerName.hasPrefix("macqwenbr")
     }
 
     /// Returns true when a listener host conflicts with QwenBridge's 127.0.0.1:443 / [::1]:443 binds.

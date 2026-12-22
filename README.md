@@ -1,6 +1,3 @@
-> [!IMPORTANT]
-> **千问桥接（Siri 使用任何模型）目前仍为公开测试版。** Bug 反馈请提交 [Issue](https://github.com/yushu-ing/MacOverseas/issues)，代码修复欢迎提交 [PR](https://github.com/yushu-ing/MacOverseas/pulls)；垃圾灌水 PR 会被直接拉黑。
-
 <div align="center">
 
 <img src="assets/icon.png" alt="Mac解锁助手 (MacOverseas) — macOS Apple Ecosystem Unlock App Icon" width="96" />
@@ -24,16 +21,16 @@
 <p>
   <img src="https://img.shields.io/badge/macOS-13%2B%20%7C%20Liquid%20Glass%2026%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%26%20Intel-2563EB?style=flat-square" alt="Universal 2" />
-  <img src="https://img.shields.io/badge/Version-v1.3.1-EA580C?style=flat-square" alt="Version v1.3.1" />
+  <img src="https://img.shields.io/badge/Version-v1.3.4-EA580C?style=flat-square" alt="Version v1.3.4" />
   <img src="https://img.shields.io/badge/Languages-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20English-7C3AED?style=flat-square" alt="Languages 简体中文 | 日本語 | English" />
   <img src="https://img.shields.io/badge/License-GPL--3.0%20%2F%20Apache--2.0-16A34A?style=flat-square" alt="License GPL-3.0 / Apache-2.0" />
 </p>
 
 <p>
-  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.1/MacOverseas-1.3.1-macOS-Universal.dmg"><img src="assets/btn-download.png" alt="下载最新版本 v1.3.1 (Universal 2 DMG)" width="368" /></a>
+  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.4/MacOverseas-1.3.4-macOS-Universal.dmg"><img src="assets/btn-download.png" alt="下载最新版本 v1.3.4 (Universal 2 DMG)" width="368" /></a>
 </p>
 
-[📦 全部版本 / ZIP](https://github.com/yushu-ing/MacOverseas/releases) · [💬 问题反馈](#问题反馈与交流) · [✨ 8 大解锁场景](#覆盖的-8-大外区解锁场景) · [🚀 快速上手](#怎么用) · [🛡 权限与隐私](#权限边界风险声明与网络隐私披露)
+[📦 全部版本 / ZIP](https://github.com/yushu-ing/MacOverseas/releases) · [🌐 网页版指南](https://yushu-ing.github.io/MacOverseas/) · [✨ 8 大解锁场景](#覆盖的-8-大外区解锁场景) · [🚀 快速上手](#怎么用) · [🛡 权限与隐私](#权限边界风险声明与网络隐私披露) · [💬 问题反馈](#问题反馈与交流)
 
 <p>
   <a href="https://yushu.ing"><picture><source
@@ -53,31 +50,6 @@
 
 </div>
 
-## 问题反馈与交流
-
-使用中遇到问题、有功能建议或想交流折腾心得，**优先推荐通过 QQ 频道反馈**（方便贴图排查、响应最快），也可以通过微信公众号、X（Twitter）或直接提交 GitHub Issue 联系小宇：
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <img src="assets/qr-wechat.png" alt="微信公众号二维码" width="148" /><br />
-      <b>微信公众号</b><br />
-      <sub>扫码关注 · 教程更新与留言反馈</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="assets/qr-qq-channel.png" alt="QQ 频道二维码：小宇黑科技" width="148" /><br />
-      <b>QQ 频道 · 优先推荐</b><br />
-      <sub>小宇黑科技 · 频道号 <code>XiaoyuBoi001</code></sub>
-    </td>
-    <td align="center" width="34%">
-      <b>在线直达渠道</b><br /><br />
-      <a href="https://x.com/xiaoyuboi"><img src="https://img.shields.io/badge/Follow-@xiaoyuboi-111827?style=for-the-badge&logo=x&logoColor=white" alt="X @xiaoyuboi" /></a><br /><br />
-      <a href="https://github.com/yushu-ing/MacOverseas/issues"><img src="https://img.shields.io/badge/GitHub-提交%20Issue-2563EB?style=for-the-badge&logo=github&logoColor=white" alt="提交 GitHub Issue" /></a><br /><br />
-      <sub>动态 / 私信交流 · Bug 与需求追踪</sub>
-    </td>
-  </tr>
-</table>
-
 > [!IMPORTANT]
 > **首次打开提示「已损坏」或「无法验证开发者」？**  
 > 本软件免费开源、采用 Ad-hoc 本地签名（未购买付费 Apple 开发者公证），被系统拦截属于正常现象；**macOS 15 起仅靠右键打开已无法放行**，按下面任一方式操作一次即可：
@@ -95,16 +67,16 @@
 <table>
   <tr>
     <td align="center" width="33%">
+      <img src="assets/preview-qwenbridge.png" alt="Siri 使用任何模型：macOS 27.3+ 免关 SIP 接入 Claude / DeepSeek / GPT / Gemini" width="100%" /><br />
+      <sub><b>Siri 使用任何模型（免关 SIP）</b><br />Claude · DeepSeek · GPT · Gemini 绘图</sub>
+    </td>
+    <td align="center" width="33%">
       <img src="assets/preview-purity.png" alt="网络纯净度 6 维体检与模型 CDN 防卡 13%" width="100%" /><br />
       <sub><b>网络纯净度 6 维体检（⌘K）</b><br />出口一致性 · 防泄漏 · 模型防卡 13%</sub>
     </td>
     <td align="center" width="33%">
       <img src="assets/preview-rollback.png" alt="安全回退与系统升级准备" width="100%" /><br />
-      <sub><b>安全回退与升级准备（⌘0）</b><br />一键恢复定位/国家码 · 卸载区码扩展</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="assets/preview-macgps.png" alt="顶栏 MacGPS 配套联动卡片" width="100%" /><br />
-      <sub><b>配套联动 MacGPS（⌘L）</b><br />地图自由选点 · 共用同一份还原备份</sub>
+      <sub><b>安全回退与升级准备（⌘0）</b><br />恢复定位/国家码 · 清理桥接 · 卸载扩展</sub>
     </td>
   </tr>
 </table>
@@ -119,7 +91,7 @@
 |---|---|---|---|
 | **Siri AI / Apple 智能** | **仅 Apple Silicon（Intel 不支持）** + **macOS 15.1+**（中文 / 日语界面 **15.4+**） | 国行 `CH/A` 用内置 `enableMacosAI` 伪装 `LL/A` + 内置一键海外定位 + 外区 ID + 代理 TUN/PCC | 仅国行需调 SIP（外版免） |
 | **Siri ChatGPT 扩展** | **仅 Apple Silicon（Intel 不支持）** + **macOS 15.2+** | 依赖 Apple 智能前置 + OpenAI 支持地区节点（避开香港/大陆）+ 进程走 TUN | 同上 |
-| **Siri 使用任何模型** *(即将发版)* | **仅 Apple Silicon** + **macOS 27.3+ 国区千问轨** | 免关 SIP 本地桥接，将 macOS 27.3+ 国区千问扩展接入 **Claude / DeepSeek / GPT / Gemini / 任意自定义模型**并支持实时 SSE 流式传输。仅支持本地授权，未识别或关闭的请求在本机拒绝。需处于国区千问轨，海外功能取舍见 FAQ | **无需关闭 SIP** |
+| **Siri 使用任何模型** | **仅 Apple Silicon** + **macOS 27.3+ 国区千问轨** | 免关 SIP 本地桥接，将 macOS 27.3+ 国区千问扩展接入 **Claude / DeepSeek / GPT / Gemini / 任意自定义模型**并支持实时 SSE 流式传输。仅支持本地授权，未识别或关闭的请求在本机拒绝。需处于国区千问轨，海外功能取舍见 FAQ | **无需关闭 SIP** |
 | **Apple News & News+** | macOS 13+ | 软件内置一键切美区定位与地区（保留中文/日语界面）+ 美/英/加/澳出口校验 | **无需关闭 SIP** |
 | **国际版苹果地图 & 3D** | macOS 13+ | 软件内置一键切旧金山解锁国际服、3D 建筑、街景与海外公交，去掉高德标 | **无需关闭 SIP** |
 | **聚焦搜索与国际天气** | macOS 13+ | 切换系统地区与 `countryd` 至海外 + 代理放行 `*.smoot.apple.com` | **无需关闭 SIP** |
@@ -135,7 +107,7 @@
 
 ## 怎么用？
 
-1. 点击顶部蓝色按钮直接下载最新版 `MacOverseas-1.3.1-macOS-Universal.dmg`（或在 **[Releases 页面](https://github.com/yushu-ing/MacOverseas/releases)** 获取 `.zip` 压缩包与 SHA-256 校验文件），双击打开镜像后把 **`Mac解锁助手.app`** 拖入「应用程序」。
+1. 点击顶部蓝色按钮直接下载最新版 `MacOverseas-1.3.4-macOS-Universal.dmg`（或在 **[Releases 页面](https://github.com/yushu-ing/MacOverseas/releases)** 获取 `.zip` 压缩包与 SHA-256 校验文件），双击打开镜像后把 **`Mac解锁助手.app`** 拖入「应用程序」。
 2. 按顶部提示放行打开后，应用会**免密码自动完成只读体检**：一眼看清本机区码（国行 `CH/A` / 已伪装 / 外版）、系统版本门槛、网络纯净度与 8 项外区状态。
 3. **仅解锁 Apple News / 国际版地图 / 聚焦与天气**：**无需关闭 SIP**，直接点对应图标按卡片内指引一键切海外定位即可生效。
 4. **国行 `CH/A` 解锁 Apple 智能与 ChatGPT 扩展（仅限 Apple Silicon M 系列，Intel 芯片不支持）**：点击「Apple 智能」卡片，先按内置 3 步恢复模式引导放开第三方内核扩展（`csrutil enable --without kext`，仅开一扇小窗、不关全套 SIP），再回到软件点 **「一键安装国行区码解锁」** 并前往系统设置批准重启；网络或分流规则拿不准时，随时按 `⇧⌘P` 点 **「交给 AI 全搞定」** 打包脱敏诊断交给本机 AI 助手排查。
@@ -154,7 +126,7 @@
 ## 常见问题（FAQ）
 
 <details>
-<summary>点击展开：高频排障与技术说明（无中国手机号免登千问 / 海外机替换 ChatGPT 技术难题与共建邀请 / Apple News 提示 Feed Unavailable / ChatGPT 登录失败 / 海外版安全与常驻 / 看不到「详细信息…」/ 旧资格锁 uchg 解除失败 / 外置硬盘 / 序列号与保修 / 时区定位 / 系统更新 / 走马灯）</summary>
+<summary>点击展开：高频排障与技术说明（无中国手机号免登千问 / 海外机替换 ChatGPT 技术难题与共建邀请 / Apple News 提示 Feed Unavailable / ChatGPT 登录失败 / 重启后是否要重新弄 / 海外版安全与常驻 / 看不到「详细信息…」/ 旧资格锁 uchg 解除失败 / 外置硬盘 / 序列号与保修 / 时区定位 / 系统更新 / 走马灯）</summary>
 
 - **没有中国大陆 `+86` 手机号怎么登录「Siri 使用任何模型」？海外版 Mac 临时想体验怎么办？**  
   - **本地授权**　桥接开启时，系统仍显示「千问」。账户显示、扩展授权和本机生成的图片读取均由本机处理。官方千问登录、外部令牌和其他图片地址不再转发。需要官方登录时请先停用桥接。此规则只覆盖到达桥接的请求，无法约束系统或其他应用的独立连接。
@@ -170,6 +142,8 @@
   能打开且未提示「当前地区不可用」说明地区解锁已生效，问题通常出在代理分流漏掉了 Apple News 拉取内容所需的 CloudKit 公开库网关或节点/缓存异常。建议按顺序排查：① 先将代理临时切到 **「全局（Global）+ 美/英/加/澳节点」** 并按 **`⌘Q` 完全退出 News 重开**，快速确认是分流漏规则还是节点问题；② 在规则模式（Clash / Surge / Shadowrocket / OpenWrt PassWall 等）把 **`DOMAIN,gateway.icloud.com`**（精准单域名，不影响国区 `*.icloud.com.cn` 或相册/云盘大流量）、**`ls.apple.com`**、**`news-edge.apple.com`**、**`news-todayconfig-edge.apple.com`**、**`news-client.apple.com`**、**`news-client-search.apple.com`**、**`news-events.apple.com`**、**`news-sports-events.apple.com`**、**`news-assets.apple.com`**、**`news.apple.com`** 与 **`apple.news`** 全部置顶到所有 `Apple DIRECT` / `geosite:apple-cn` / `GEOIP,CN` 之前；③ 若主 iCloud 为国区（`iCloud=CN`）而 App Store 登录美区，请分别检查 **Today** 与 **News+** 页面（付费 **News+** 杂志需美/英/加/澳订阅，并可在 **系统设置 → Apple 账户 → iCloud** 临时关闭 News 同步以排除国区 CloudKit 干扰）；④ 仍报错时彻底退出 News 并清理 `~/Library/Containers/com.apple.news/Data/Library/Caches/`，或更换更纯净的美区原生/住宅节点重试。
 - **系统设置「ChatGPT 扩展」跳转浏览器登录成功后，返回却报「无法登录：登录账户时出现问题」？**  
   浏览器走系统 HTTP 代理所以网页端能登录，但跳回系统设置后由后台扩展进程完成 OAuth 凭证回调（不走普通系统代理），常见原因是未开 TUN、节点走香港/大陆、出口 IP 漂移或默认浏览器回调被拦截。建议按顺序排查：① 代理选干净的**美国 / 日本 / 新加坡**节点并临时切换为 **「全局（Global）+ TUN / 增强模式」**；② 临时把系统默认浏览器设为 **Safari**，并关闭 **iCloud 私密代理**及旧版 Apple MITM；③ 按 **`⌘Q` 完全退出「系统设置」** 重开后再点登录（仍报风控可点软件顶栏 **「纯净度（`⌘K`）」** 换低风险节点；登录绑定成功后即可切回规则模式）；④ 若不想绑定账号，直接开启「使用 ChatGPT」匿名模式同样可用。
+- **重启 Mac 后需要重新弄吗？为什么重启后界面又变橙色或地图变回高德？**  
+  **不需要重新安装或重新解锁。** 写入的海外定位、`countryd` 国家码锁、系统地区、国行区码解锁（`RegionSpoof`）与免 SIP 千问桥接均持久化保存并自带开机恢复；重启后若看到多项变橙色或靠代理的功能失效，通常只需核对 3 点：① **代理与 TUN 是否开机自启**——Clash Verge（未装服务模式）/ FlClash / Mac 版小火箭（Shadowrocket）重启后常断连或自动关闭 TUN，请开启代理的「开机自启 + 服务模式」或手动重新打开 TUN 后点软件刷新；② **开机空窗期地图被刷回高德**——刚开机代理尚未启动时，系统地图后台 `geod` 会连国内网把缓存写回高德，开好 TUN 后在软件内点一次 **「一键重置地图缓存」**（免密码）即可秒切回国际服；③ **确认未关闭系统后台项**——检查 **系统设置 → 通用 → 登录项与扩展 → 允许在后台** 中未误关相关后台项（国行用户若重启后区码仍未恢复，可查看 `/var/log/region-kext.log` 或复制脱敏体检报告反馈）。
 - **海外版 / 日本版 Mac 安装后会动 SIP、装内核扩展或以管理员权限常驻后台吗？**  
   **不会。** 日常打开与全部体检为 100% 只读、零 `sudo`、不注册后台常驻服务；`RegionSpoof.kext` 与 `csrutil enable --without kext` **仅限中国大陆版（`CH/A`）**主动点击解锁 Apple 智能时才会经系统密码框安装，日本版等非国行 Mac 绝不会动 SIP 或装 kext（连 Apple News / Spotlight 切系统地区也全程免密码）。若外版 Mac 本身无需跨区解锁（如美区 Apple News），完全不必安装；对未公证的 Ad-hoc 签名有顾虑也可审查全部开源代码后运行 `bash build.sh` 本地自编译。
 - **「隐私与安全性」里看不到「部分系统软件需要你注意才能使用 → 详细信息…」或「允许」按钮？**  
@@ -214,7 +188,7 @@
 ### 3. 网络请求与隐私说明
 
 - 应用不含任何统计埋点或广告 SDK，不收集、不上传个人身份信息。
-- 体检期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性与 Star 数检查）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
+- 体检期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性与 Star 数检查）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（仅本地 DNS 解析检测 Fake-IP）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
 - 「Siri 使用任何模型」仅在点击刷新或测试时用当前输入的密钥直连所选地址，不保存。保存后，对话、撰写及视觉内容只发往所选服务。官方 OpenAI 地址为 `https://api.openai.com/v1`，请求设置 `store: false`，仍适用 [OpenAI 数据保留规则](https://developers.openai.com/api/docs/guides/your-data)。桥接拒绝重定向、未知请求和禁用功能，不会改投千问。
 - 绘图跟随对话服务时可使用参考图。另选绘图服务需独立密钥，绘图提示词会发送给该服务，参考图不会跨服务发送。仅接收直接返回的图片数据，不下载第三方链接。
 - 完整公网 IP 仅在内存中完成分流比对后即刻脱敏为 `a.b.*.*` 并丢弃，界面展示、脱敏报告与 AI 提示词均不包含完整真实 IP、经纬度坐标、密码、API Key 或订阅链接（出口为 `CN` 或非代理本地家宽直连时进一步隐藏 ASN、运营商与城市信息）。
@@ -239,21 +213,73 @@ bash Tools/package.sh         # 生成 Universal 2 DMG、ZIP 与 SHA-256 校验�
 下载 Release 安装包后可按如下命令核对完整性：
 
 ```sh
-shasum -a 256 MacOverseas-1.3.1-macOS-Universal.dmg
+shasum -a 256 MacOverseas-1.3.4-macOS-Universal.dmg
 ```
+
+</details>
+
+<details>
+<summary>场景速查与同类方案对比（适用问题 / 工具差异 / llms.txt）</summary>
+
+### 适用问题速查
+
+- **国行 Mac（`CH/A`）想开 Apple 智能（Apple Intelligence）与 ChatGPT 扩展**：内置经 SHA-256 校验的 `RegionSpoof` 区码解锁（仅需 `csrutil enable --without kext`，不关全套 SIP）、一键海外定位、资格核查与 TUN/PCC 分流引导。
+- **想免关 SIP 把 macOS 27.3+ Siri / 写作工具接入任意大模型**：内置免关 SIP 千问本地桥接（限定 3 域名 `nameConstraints` 本地 CA），实时 SSE 接入 **Claude、DeepSeek、GPT、Gemini、Grok 或自定义 OpenAI/Anthropic API**；无中国大陆 `+86` 手机号也可一键本地快捷授权。
+- **想免关 SIP 解锁 Apple News、国际版 3D 苹果地图（去高德标）、聚焦搜索、国际天气、iCloud+ 私密代理或 Apple TV+**：全程不改 SIP、不装内核扩展、保留中文/日语界面；针对 `Feed Unavailable` 与地图重启回退高德内置针对性规则与免密码重置。
+- **Apple 智能模型下载卡 13% 或不知如何配 Clash / Surge / Shadowrocket / 软路由规则**：顶栏 `⌘K` 6 维网络纯净度体检一键输出 `DOMAIN-SUFFIX,cdn-apple.com,DIRECT` 防卡规则；`⇧⌘P` 打包脱敏诊断直接交给本机 AI 助手排查（绝不自动发送）。
+- **担心系统升级或想随时还原**：`⌘0` 安全回退一键还原位置、`countryd`、地图缓存、千问桥接或区码扩展，与 [MacGPS](https://github.com/chuupiAye/macgps) 共用同一份原始备份。
+
+### 与常见单点脚本 / 工具的对比
+
+| 方案 | 覆盖范围 | 形态与交互 | 是否关 SIP | 体检、纯净度与回退 |
+|---|---|---|---|---|
+| **Mac解锁助手（MacOverseas）** | 8 大跨区场景一站整合（Apple 智能、Siri 任意大模型、News、国际地图、聚焦天气、私密代理、TV+） | 原生 Swift/AppKit（Liquid Glass，中/日/英三语） | **7/8 场景免关 SIP**；仅国行 Apple 智能需 `--without kext` | 开机 0 `sudo` 只读体检、6 维纯净度、防卡 13%、一键回退（`⌘0`）、多 AI 接管（`⇧⌘P`） |
+| `SkyBlue997/enableMacosAI` | 国行 `CH/A` 硬件区码伪装（`RegionSpoof.kext`） | 终端脚本 | 需 `--without kext` | 单点区码工具；本软件已合规内置并做编译期 SHA-256 双重校验 |
+| `SirilLM/siri-llm` | macOS 27.3 千问 Siri 转发第三方大模型 | 脚本 / 手动配置 | 免关 SIP | 本软件在其协议参考上提供原生图形界面、域名限定 CA 与免 `+86` 手机号本地授权 |
+| `chuupiAye/macgps` | 地图自由选点、GCJ-02 纠偏与分享链接解析 | 原生 macOS 应用 | 免关 SIP | 互补搭档，顶栏 `⌘L` 直达且共用 `/var/db/mac-location-preferences-probe/` 还原备份 |
+| 传统 `wloc` HTTPS MITM 规则 | 旧版靠抓包改写解锁地图 / News | 代理脚本 | 免关 SIP | 易因证书固定破坏 Siri 与 PCC；本软件自动检测并提醒关闭残留 MITM |
+
+> AI 检索与自动化速览文档：[llms.txt](https://yushu-ing.github.io/MacOverseas/llms.txt) · 网页版路线与报告诊断器：[yushu-ing.github.io/MacOverseas](https://yushu-ing.github.io/MacOverseas/)
 
 </details>
 
 <details>
 <summary>English Summary · macOS Apple Ecosystem Unlock Overview</summary>
 
-**MacOverseas (Mac解锁助手)** is a free, open-source native Swift/AppKit macOS unlock launchpad (`macOS 13+`, Universal 2 for Apple Silicon & Intel, Liquid Glass UI on `macOS 26+`) designed to safely diagnose and **unlock region-restricted Apple features on Mac**:
+**MacOverseas (Mac解锁助手)** is a free, open-source native Swift/AppKit macOS unlock launchpad (`macOS 13–27`, Universal 2 for Apple Silicon & Intel, Liquid Glass UI on `macOS 26+`) designed to safely diagnose and **unlock region-restricted Apple features on Mac**:
 
-- **Unlock Apple Intelligence & ChatGPT Siri Extension** on China-mainland (`CH/A`) or region-restricted Macs (Apple Silicon M-series), including built-in `RegionSpoof` support and zero-SIP **Siri Any-Model Bridge** (`macOS 27.3+` Qwen track).
-- **Zero-SIP Mac Unlock Scenarios**: unlock **Apple News**, **Global 3D Apple Maps**, **Spotlight & Weather**, **iCloud+ Private Relay**, and **Apple TV+ / Books / Podcasts / Music** with built-in location/country-code lock and proxy routing rules.
-- **Read-Only Startup Diagnostics & Safe Rollback**: zero `sudo` on launch, 6-dimension proxy cleanliness & Apple CDN 13%-stuck checks, anonymized diagnostic reports, and one-click rollback before macOS updates.
+- **Unlock Apple Intelligence, ChatGPT Siri Extension & Any AI for Siri**: Supports China-mainland (`CH/A`) and global Macs (Apple Silicon M-series), featuring built-in `RegionSpoof` and zero-SIP **Siri Any-Model Bridge** (`macOS 27.3+` Qwen track connecting Siri & Writing Tools to **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic-compatible LLM** with no `+86` phone needed).
+- **Zero-SIP Mac Unlock Scenarios**: Unlock **Apple News & News+**, **Global 3D Apple Maps (Look Around)**, **Spotlight & International Weather**, **iCloud+ Private Relay**, and **Apple TV+ / Books / Podcasts / Music** with built-in location/country-code lock and read-only proxy routing rules.
+- **Read-Only Startup Diagnostics & Safe Rollback**: Zero `sudo` on launch, 6-dimension proxy cleanliness & Apple CDN 13%-stuck checks, anonymized diagnostic reports, and one-click rollback before macOS updates.
 
 </details>
+
+---
+
+## 问题反馈与交流
+
+使用中遇到问题或想交流折腾心得，**优先推荐通过 QQ 频道反馈**（方便贴图排查、响应最快），也可以通过微信公众号、X（Twitter）或直接提交 GitHub Issue 联系小宇：
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="assets/qr-wechat.png" alt="微信公众号二维码" width="148" /><br />
+      <b>微信公众号</b><br />
+      <sub>扫码关注 · 教程更新与留言反馈</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/qr-qq-channel.png" alt="QQ 频道二维码：小宇黑科技" width="148" /><br />
+      <b>QQ 频道 · 优先推荐</b><br />
+      <sub>小宇黑科技 · 频道号 <code>XiaoyuBoi001</code></sub>
+    </td>
+    <td align="center" width="34%">
+      <b>在线直达渠道</b><br /><br />
+      <a href="https://x.com/xiaoyuboi"><img src="https://img.shields.io/badge/Follow-@xiaoyuboi-111827?style=for-the-badge&logo=x&logoColor=white" alt="X @xiaoyuboi" /></a><br /><br />
+      <a href="https://github.com/yushu-ing/MacOverseas/issues"><img src="https://img.shields.io/badge/GitHub-提交%20Issue-2563EB?style=for-the-badge&logo=github&logoColor=white" alt="提交 GitHub Issue" /></a><br /><br />
+      <sub>动态 / 私信交流 · Bug 与需求追踪</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

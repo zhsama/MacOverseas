@@ -89,13 +89,64 @@ struct MacQwenBridgeHelperCLI {
         try ensureNoSymlink(path)
         let dir = (path as NSString).deletingLastPathComponent
         let tmp = (dir as NSString).appendingPathComponent(".tmp-\(UUID().uuidString)")
-        guard FileManager.default.createFile(atPath: tmp, contents: data, attributes: [.posixPermissions: Int(mode)]) else {
-            throw QwenBridgeCertError.commandFailed("无法写入桥接文件。")
+        let fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode)
+        guard fd >= 0 else {
+            throw QwenBridgeCertError.commandFailed("创建临时文件失败（errno=\(errno)）：\(path)")
         }
-        defer { unlink(tmp) }
-        guard chown(tmp, 0, 0) == 0, chmod(tmp, mode) == 0, rename(tmp, path) == 0 else {
-            throw QwenBridgeCertError.commandFailed("原子写入失败：\(path)")
+        var fdOpen = true
+        var writeSucceeded = false
+        defer {
+            if fdOpen {
+                _ = close(fd)
+            }
+            if !writeSucceeded {
+                unlink(tmp)
+            }
         }
+        try data.withUnsafeBytes { rawBuf in
+            guard let base = rawBuf.baseAddress else { return }
+            var written = 0
+            while written < rawBuf.count {
+                let n = Darwin.write(fd, base.advanced(by: written), rawBuf.count - written)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    throw QwenBridgeCertError.commandFailed("写入文件失败（errno=\(errno)）：\(path)")
+                }
+                written += n
+            }
+        }
+        guard fchown(fd, 0, 0) == 0, fchmod(fd, mode) == 0 else { throw QwenCredentialError.identity }
+        if fsync(fd) != 0 {
+            throw QwenBridgeCertError.commandFailed("同步文件落盘失败（errno=\(errno)）：\(path)")
+        }
+        fdOpen = false
+        if close(fd) != 0 {
+            throw QwenBridgeCertError.commandFailed("关闭文件失败（errno=\(errno)）：\(path)")
+        }
+        if rename(tmp, path) != 0 {
+            throw QwenBridgeCertError.commandFailed("原子替换文件失败（errno=\(errno)）：\(path)")
+        }
+        writeSucceeded = true
+        let dirFD = open(dir, O_RDONLY)
+        if dirFD >= 0 {
+            _ = fsync(dirFD)
+            _ = close(dirFD)
+        }
+    }
+
+    private static func withHostsFileLock<T>(_ body: () throws -> T) throws -> T {
+        let lockDir = "/Library/Application Support/MacOverseas"
+        try? FileManager.default.createDirectory(atPath: lockDir, withIntermediateDirectories: true)
+        let lockPath = (lockDir as NSString).appendingPathComponent(".hosts.lock")
+        let fd = open(lockPath, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else {
+            throw QwenBridgeCertError.commandFailed("无法打开 hosts 锁文件（errno=\(errno)）。")
+        }
+        defer { _ = close(fd) }
+        guard flock(fd, LOCK_EX) == 0 else {
+            throw QwenBridgeCertError.commandFailed("无法锁定 hosts 文件（errno=\(errno)）。")
+        }
+        return try body()
     }
 
     private static func flushDNSCache() {
@@ -110,6 +161,26 @@ struct MacQwenBridgeHelperCLI {
 
     private static func findSystemCAs() -> (Int32, String) {
         runShell("/usr/bin/security", ["find-certificate", "-a", "-Z", "-c", "MacOverseas QwenBridge Local CA", "/Library/Keychains/System.keychain"])
+    }
+
+    private static func isExistingCertMaterialHealthy() -> Bool {
+        let fm = FileManager.default
+        let existingSHA1 = (try? String(contentsOfFile: QwenBridgeConstants.caSHA1Path, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased() ?? ""
+        guard fm.fileExists(atPath: QwenBridgeConstants.caCertPath),
+              fm.fileExists(atPath: QwenBridgeConstants.leafP12Path),
+              fm.fileExists(atPath: QwenBridgeConstants.p12PassPath),
+              existingSHA1.count == 40,
+              isCertInSystemKeychain(sha1: existingSHA1) else {
+            return false
+        }
+        guard QwenBridgeCertTool.isCertificateValid(atPEMPath: QwenBridgeConstants.caCertPath, minRemainingDays: 30) else {
+            return false
+        }
+        let pass = (try? String(contentsOfFile: QwenBridgeConstants.p12PassPath, encoding: .utf8))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return QwenBridgeCertTool.isPKCS12LeafValid(atP12Path: QwenBridgeConstants.leafP12Path, passphrase: pass, minRemainingDays: 30)
     }
 
     private static func isCertInSystemKeychain(sha1: String) -> Bool {
@@ -130,7 +201,7 @@ struct MacQwenBridgeHelperCLI {
     }
 
     private static func hostsBlockActive() -> Bool {
-        guard let content = try? String(contentsOfFile: "/private/etc/hosts", encoding: .utf8) else { return false }
+        guard let (content, _) = try? QwenBridgeHostsBlock.readHostsFileLossless(at: "/private/etc/hosts") else { return false }
         return QwenBridgeHostsBlock.containsBlock(in: content)
     }
 
@@ -141,7 +212,7 @@ struct MacQwenBridgeHelperCLI {
         try verifyParentDirectoriesSecure()
         try checkPort443Conflict()
         // Reject edited or partial markers before disturbing the existing installation.
-        _ = try QwenBridgeHostsBlock.applyBlock(to: String(contentsOfFile: "/private/etc/hosts", encoding: .utf8))
+        _ = try QwenBridgeHostsBlock.applyBlock(to: QwenBridgeHostsBlock.readHostsFileLossless().content)
 
         let fm = FileManager.default
         let lock = try lockInstallation()
@@ -154,15 +225,8 @@ struct MacQwenBridgeHelperCLI {
         guard chown(QwenBridgeConstants.certsDirectory, 0, 0) == 0,
               chmod(QwenBridgeConstants.certsDirectory, 0o700) == 0 else { throw QwenCredentialError.identity }
 
-        // Reuse existing per-machine constrained CA + leaf cert if files are intact & cert is in System.keychain.
-        let existingSHA1 = (try? String(contentsOfFile: QwenBridgeConstants.caSHA1Path, encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .uppercased() ?? ""
-        let hasExistingCertMaterial = fm.fileExists(atPath: QwenBridgeConstants.caCertPath)
-            && fm.fileExists(atPath: QwenBridgeConstants.leafP12Path)
-            && fm.fileExists(atPath: QwenBridgeConstants.p12PassPath)
-            && existingSHA1.count == 40
-            && isCertInSystemKeychain(sha1: existingSHA1)
+        // Reuse existing per-machine constrained CA + leaf cert only if intact, present in System.keychain, and >= 30 days valid.
+        let hasExistingCertMaterial = isExistingCertMaterialHealthy()
 
         if !hasExistingCertMaterial {
             try revokeExistingCAIfPresent(skipTrustRemove: deferTrust)
@@ -240,12 +304,15 @@ struct MacQwenBridgeHelperCLI {
     }
 
     private static func updateHosts(enabled: Bool) throws {
-        let path = "/private/etc/hosts"
-        let original = try String(contentsOfFile: path, encoding: .utf8)
-        let next = try enabled ? QwenBridgeHostsBlock.applyBlock(to: original) : QwenBridgeHostsBlock.removeBlock(from: original)
-        if next != original {
-            try writeAtomic(Data(next.utf8), to: path, mode: 0o644)
-            flushDNSCache()
+        try withHostsFileLock {
+            let path = "/private/etc/hosts"
+            let (original, encoding) = try QwenBridgeHostsBlock.readHostsFileLossless(at: path)
+            let next = try enabled ? QwenBridgeHostsBlock.applyBlock(to: original) : QwenBridgeHostsBlock.removeBlock(from: original)
+            if next != original {
+                let bytes = QwenBridgeHostsBlock.encodeHostsContent(next, encoding: encoding)
+                try writeAtomic(bytes, to: path, mode: 0o644)
+                flushDNSCache()
+            }
         }
     }
 
@@ -432,6 +499,9 @@ struct MacQwenBridgeHelperCLI {
             throw QwenBridgeCertError.commandFailed(failures.joined() + "桥接已停止，请重试清理。")
         }
 
+        if fm.fileExists(atPath: QwenBridgeConstants.logPath) {
+            try? fm.removeItem(atPath: QwenBridgeConstants.logPath)
+        }
         if fm.fileExists(atPath: QwenBridgeConstants.baseDirectory) {
             try fm.removeItem(atPath: QwenBridgeConstants.baseDirectory)
         }

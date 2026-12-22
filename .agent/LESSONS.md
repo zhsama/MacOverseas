@@ -81,3 +81,10 @@
 - **occurrences**: `["2026-12-19"]`（1/3）
 - **根因**：当本地 Git 仓库配置了 `push.default = upstream` 时，若自动化 Loop 从 `origin/main` 切出 `loop/*` 分支未显式加 `--no-track`，新分支会自动绑定 `origin/main` 为上游；随后执行隐式 `git push` 或 `git push origin HEAD` 会直接将提交推上 `origin/main`，触发 `AGENTS.md` §5 严禁自动推送主干的半自动红线。
 - **防线**：自动化 Loop 创建分支或临时 worktree 一律使用 `git worktree add --no-track -b loop/<slug> <dir> origin/main`（或 `git checkout --no-track -b ...`），推送前核验无 `origin/main` 上游跟踪并始终使用显式完整 refspec `git push -u origin HEAD:refs/heads/loop/<slug>`，推送后复核 `origin/main` 指针未变动。
+
+### L-009 · 单元测试必须显式锁定确定性基线语言且 GitHub Actions CI Runner 须匹配 macOS 26 SDK
+- **category**: `ci-and-tests`
+- **status**: `watching`
+- **occurrences**: `["2026-12-21"]`（1/3）
+- **根因**：首次接入 `.github/workflows/ci.yml` 时连续出现 2 次 CI 失败：`Tests/main.swift` 与 `Tests/LaunchpadTests.swift` 未显式锁定测试基线语言，隐式继承宿主机 `Locale.preferredLanguages`，导致中文开发机全绿但在英文 CI / 海外 Mac 报 `FAIL: US allowed`；随后 `macos-15` Runner 因缺少 macOS 26 SDK 中的 `NSGlassEffectView` / `NSGlassEffectContainerView` 符号编译报错。
+- **防线**：所有测试入口必须显式锁定确定性基线语言（`AppLanguageManager.withLanguage(.zhHans)` / `.apply(preference: .zhHans)`，多语断言单独显式切换），禁止隐式依赖宿主机系统语言；`.github/workflows/ci.yml` 固定运行在 `macos-26`（或更高含 Liquid Glass SDK 的 Runner），引入新版 macOS SDK 符号前须同步核验 CI Runner SDK 版本。
