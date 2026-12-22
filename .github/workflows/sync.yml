@@ -43,9 +43,9 @@ jobs:
   # Push events made with GITHUB_TOKEN do not start a second workflow.
   package:
     needs: sync
-    if: needs.sync.outputs.revision != '' || github.event_name == 'workflow_dispatch'
+    if: needs.sync.outputs.revision != ''
     permissions:
       contents: write
     uses: ./.github/workflows/package.yml
     with:
-      revision: ${{ needs.sync.outputs.revision || github.sha }}
+      revision: ${{ needs.sync.outputs.revision }}

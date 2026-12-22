@@ -15,7 +15,8 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-26
+    # Hosted arm64 capacity can expire in the queue. Cross-compile both slices on Intel.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     outputs:
       version: ${{ steps.verify.outputs.version }}
@@ -52,7 +53,11 @@ jobs:
           shasum -a 256 -c ./*-SHA256.txt
           hdiutil verify ./*.dmg
           ditto -x -k ./*.zip "$RUNNER_TEMP/unpacked"
-          codesign --verify --deep --strict --all-architectures "$RUNNER_TEMP/unpacked/Mac解锁助手.app"
+          app="$RUNNER_TEMP/unpacked/Mac解锁助手.app"
+          codesign --verify --deep --strict --all-architectures "$app"
+          for binary in MacOS/MacOverseas Helpers/MacLocationHelper Helpers/MacQwenBridgeHelper; do
+            lipo "$app/Contents/$binary" -verify_arch arm64 x86_64
+          done
           for file in *.dmg *.zip; do
             mv "$file" "${file%.*}-privacy-${revision::7}.${file##*.}"
           done
