@@ -56,7 +56,8 @@ jobs:
           app="$RUNNER_TEMP/unpacked/Mac解锁助手.app"
           codesign --verify --deep --strict --all-architectures "$app"
           for binary in MacOS/MacOverseas Helpers/MacLocationHelper Helpers/MacQwenBridgeHelper; do
-            lipo "$app/Contents/$binary" -verify_arch arm64 x86_64
+            lipo "$app/Contents/$binary" -verify_arch arm64
+            lipo "$app/Contents/$binary" -verify_arch x86_64
           done
           for file in *.dmg *.zip; do
             mv "$file" "${file%.*}-privacy-${revision::7}.${file##*.}"
