@@ -49,14 +49,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Built commit \`$revision\`" >> "$GITHUB_STEP_SUMMARY"
           cd "$RUNNER_TEMP/package"
-          shasum -a 256 -c *-SHA256.txt
-          hdiutil verify *.dmg
-          ditto -x -k *.zip "$RUNNER_TEMP/unpacked"
+          shasum -a 256 -c ./*-SHA256.txt
+          hdiutil verify ./*.dmg
+          ditto -x -k ./*.zip "$RUNNER_TEMP/unpacked"
           codesign --verify --deep --strict --all-architectures "$RUNNER_TEMP/unpacked/Mac解锁助手.app"
           for file in *.dmg *.zip; do
             mv "$file" "${file%.*}-privacy-${revision::7}.${file##*.}"
           done
-          shasum -a 256 *.dmg *.zip > SHA256.txt
+          shasum -a 256 -- *.dmg *.zip > SHA256.txt
           sed 's/^/    /' SHA256.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload DMG

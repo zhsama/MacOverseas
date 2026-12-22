@@ -2,7 +2,8 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
-# Exercise real pushes and rebases against disposable repositories, with no network or personal keys.
+export GIT_CONFIG_GLOBAL=/dev/null
+# Exercise real pushes and merges against disposable repositories, with no network or personal keys.
 script=$(cd "$(dirname "$0")/.." && pwd)/.github/sync-upstream.sh
 lab=$(mktemp -d "${TMPDIR:-/tmp}/sync-test.XXXXXXXX")
 trap 'rm -rf "$lab"' EXIT
@@ -74,7 +75,7 @@ expect_failure() {
 runjob "$root"
 test "$(tip "$branch")" = "$old"
 test "$(cat "$GITHUB_OUTPUT")" = "revision=$old"
-echo "PASS retry an unpublished build without replaying any commits"
+echo "PASS retry an unpublished build without another merge"
 
 git tag "privacy-${old:0:12}" "$old"
 git push -q origin "refs/tags/privacy-${old:0:12}"
@@ -97,19 +98,20 @@ test "$(tip main)" = "$target"
 test "$(tip "$branch")" = "$old"
 echo "PASS invalid signing key stops publication"
 runjob "$target"
-rebased=$(tip "$branch")
+merged=$(tip "$branch")
 test "$(tip main)" = "$target"
-test "$rebased" != "$old"
-test "$(cat "$GITHUB_OUTPUT")" = "revision=$rebased"
+test "$merged" != "$old"
+test "$(cat "$GITHUB_OUTPUT")" = "revision=$merged"
 git fetch -q origin
-test "$(git rev-parse "$rebased~2")" = "$target"
-test "$(git show "$rebased:example")" = privacy
-test "$(git show "$rebased:extra")" = fresh
+test "$(git rev-parse "$merged^1")" = "$old"
+test "$(git rev-parse "$merged^2")" = "$target"
+test "$(git show "$merged:example")" = privacy
+test "$(git show "$merged:extra")" = fresh
 git show "$old:.github/rebase-signers" >"$lab/source-signer"
-git -c gpg.ssh.allowedSignersFile="$lab/source-signer" verify-commit "$rebased" "$rebased^"
-echo "PASS signed replay after failed sync outputs exact package revision"
+git -c gpg.ssh.allowedSignersFile="$lab/source-signer" verify-commit "$merged"
+echo "PASS signed merge after failed sync outputs exact package revision"
 
-git switch -q --detach "$rebased"
+git switch -q --detach "$merged"
 echo human >human
 git add .
 git commit -qm concurrent
@@ -119,29 +121,30 @@ echo another >>extra
 git commit -qam another
 target=$(git rev-parse HEAD)
 expect_failure "$target" race
-grep -q "stale info" "$lab/failure.log"
+grep -q "rejected" "$lab/failure.log"
 test "$(tip "$branch")" = "$concurrent"
 test "$(tip main)" = "$target"
-echo "PASS concurrent human push survives lease check"
+echo "PASS concurrent human push survives a non-fast-forward rejection"
 runjob "$target"
-rebased=$(tip "$branch")
-test "$(git --git-dir="$mirror" show "$rebased:human")" = human
-test "$(git --git-dir="$mirror" rev-parse "$rebased~3")" = "$target"
+merged=$(tip "$branch")
+test "$(git --git-dir="$mirror" show "$merged:human")" = human
+test "$(git --git-dir="$mirror" rev-parse "$merged^1")" = "$concurrent"
+test "$(git --git-dir="$mirror" rev-parse "$merged^2")" = "$target"
 echo "PASS retry retains new human commit"
 
 echo conflict >example
 git commit -qam conflict
 target=$(git rev-parse HEAD)
-for i in 1 2; do
+for _ in 1 2; do
   expect_failure "$target"
   grep -q '    example' "$GITHUB_STEP_SUMMARY"
   test "$(tip main)" = "$target"
-  test "$(tip "$branch")" = "$rebased"
+  test "$(tip "$branch")" = "$merged"
 done
 echo 'PASS conflicts report files, preserve branch and retry even after main advanced'
 expect_failure "$root"
 test "$(tip main)" = "$target"
-test "$(tip "$branch")" = "$rebased"
+test "$(tip "$branch")" = "$merged"
 echo 'PASS diverged mirror stops before writes'
 mkdir -p .github/workflows
 echo different >.github/workflows/new.yml
@@ -149,5 +152,5 @@ git add .
 git commit -qm workflows
 expect_failure "$(git rev-parse HEAD)"
 test "$(tip main)" = "$target"
-test "$(tip "$branch")" = "$rebased"
+test "$(tip "$branch")" = "$merged"
 echo 'PASS unreviewed workflow changes blocked'

@@ -2,7 +2,7 @@ name: Sync upstream and package
 
 on:
   schedule:
-    - cron: '17 2,8,14,20 * * *' # 04:17, 10:17, 16:17 and 22:17 UTC+8
+    - cron: '17 2,8,14,20 * * *' # 02:17, 08:17, 14:17 and 20:17 UTC
   workflow_dispatch:
 
 concurrency:
@@ -32,7 +32,7 @@ jobs:
       - name: Fetch upstream main
         run: git fetch --no-tags https://github.com/yushu-ing/MacOverseas.git refs/heads/main:refs/remotes/upstream/main
 
-      - name: Fast-forward main and rebase the privacy branch
+      - name: Fast-forward main and merge upstream into the privacy branch
         id: sync
         env:
           REBASE_SIGNING_KEY: ${{ secrets.REBASE_SIGNING_KEY }}
