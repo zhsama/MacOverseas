@@ -41,6 +41,7 @@ HIGH_RISK_PREFIXES = (
 )
 HIGH_RISK_FILES = {
     "Sources/BuiltInEngines.swift",
+    "Sources/AppUpdater.swift",
     "Sources/NetworkProber.swift",
     "Sources/AIHandoff.swift",
     "Entitlements.plist",

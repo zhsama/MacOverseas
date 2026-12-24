@@ -202,13 +202,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var heading: NSTextField!
     private var statusBadge: GlassBadgePill!
     private var routeGuideButton: LaunchActionButton!
+    private var updatePillButton: LaunchActionButton!
     private var recoveryButton: LaunchActionButton!
     private var batchAIButton: LaunchActionButton!
     private var macGPSButton: LaunchActionButton!
     private var cleanlinessButton: LaunchActionButton!
     private var feedbackButton: LaunchActionButton!
     private var starButton: LaunchActionButton!
-    private var languageButton: LaunchActionButton!
+    private var aboutButton: LaunchActionButton!
     private var moreButton: LaunchActionButton!
     private var tiles: [LaunchpadTileID: LaunchTileButton] = [:]
     private var cachedGitHubStars: Int?
@@ -217,6 +218,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private weak var starRepoBadge: GlassBadgePill?
     private var starBadgeModalWidth: CGFloat = 456
     private var activeStarContext: StarPromptContext?
+
+    private(set) var updater: AppUpdateCoordinator!
+    private var updateModalActive = false
+    private var updateModalRenderedKind: String?
+    private weak var updateProgressBar: NSProgressIndicator?
+    private weak var updateProgressStepLabel: NSTextField?
+    private weak var updateProgressDetailLabel: NSTextField?
+    private var lastStatusBadgeWidth: CGFloat = 110
+    private var terminatingForUpdate = false
 
     private(set) var overlay: GlassModalOverlay?
     private(set) var window: NSWindow!
@@ -230,6 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var refreshToken = 0
     #if LAUNCHPAD_TEST
     var lastLaunchedTarget: ScenarioLaunchTarget?
+    var lastOpenedExternalURL: String?
+    var testStuckReasonOverride: AppUpdateStuckReason?
     #endif
 
     init(defaults: UserDefaults = .standard, pasteboard: NSPasteboard = .general) {
@@ -238,6 +250,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         AppLanguageManager.syncFromDefaults(defaults)
         LocalSystemInspector.expectedQwenBridgeHelperSHA256Provider = { expectedQwenBridgeHelperSHA256 }
         super.init()
+        self.updater = AppUpdateCoordinator(defaults: defaults)
+        self.updater.onStateChange = { [weak self] _ in
+            self?.handleUpdateStateChanged()
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -246,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if GlassMotion.enabled {
             window.alphaValue = 0
             surface.layoutSubtreeIfNeeded()
-            let controls: [NSView] = [macGPSButton, cleanlinessButton, feedbackButton, starButton, languageButton, moreButton, heading, statusBadge, recoveryButton]
+            let controls: [NSView] = [macGPSButton, cleanlinessButton, feedbackButton, starButton, aboutButton, moreButton, heading, statusBadge, recoveryButton]
             for (index, control) in controls.enumerated() {
                 GlassMotion.enter(control, delay: Double(index) * 0.012)
             }
@@ -262,13 +278,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         refreshAll()
         #if !LAUNCHPAD_TEST
         probeGitHubConnectivity()
+        AppBundleUpdater.cleanupRetiredBundlesOnLaunch()
+        updater.startScheduledChecks()
         #endif
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if busyOperation {
+        if busyOperation || updater.isBusyInstalling {
             NSSound.beep()
             return false
         }
@@ -283,8 +301,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if busyOperation { NSSound.beep(); return .terminateCancel }
+        if terminatingForUpdate { return .terminateNow }
+        if busyOperation || updater.isBusyInstalling { NSSound.beep(); return .terminateCancel }
         return .terminateNow
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if !terminatingForUpdate {
+            updater.installStagedQuietlyOnQuitIfWritable()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -340,7 +365,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showMacGPSModal()
             },
-            88, 8, 118, 29
+            84, 8, 118, 29
         )
         macGPSButton.font = .systemFont(ofSize: 12, weight: .medium)
         macGPSButton.toolTip = L(
@@ -357,7 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showProxyCleanlinessModal()
             },
-            212, 8, 150, 29
+            206, 8, 150, 29
         )
         cleanlinessButton.font = .systemFont(ofSize: 12, weight: .medium)
         cleanlinessButton.toolTip = L(
@@ -376,7 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showFeedbackModal()
             },
-            368, 8, 92, 29
+            360, 8, 90, 29
         )
         feedbackButton.font = .systemFont(ofSize: 12, weight: .medium)
         feedbackButton.toolTip = L(
@@ -394,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showStarSupportModal()
             },
-            466, 8, 102, 29
+            454, 8, 102, 29
         )
         starButton.font = .systemFont(ofSize: 12, weight: .medium)
         starButton.toolTip = L(
@@ -403,27 +428,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             en: "Free & open source — star on GitHub to support ongoing updates"
         )
 
-        languageButton = grid.place(
+        aboutButton = grid.place(
             LaunchActionButton(
-                AppLanguageManager.current.topbarShortTitle,
-                symbol: "globe",
-                symbolTint: .systemIndigo
+                L("关于作者", ja: "作者紹介", en: "About"),
+                symbol: "person.crop.circle.fill",
+                symbolTint: .systemPurple
             ) { [weak self] _ in
-                self?.toggleLanguageQuickly()
+                self?.showAbout()
             },
-            574, 8, 76, 29
+            560, 8, 92, 29
         )
-        languageButton.font = .systemFont(ofSize: 12, weight: .medium)
-        languageButton.contextMenuBuilder = { [weak self] in
-            self?.buildLanguageMenu() ?? NSMenu()
-        }
-        updateLanguageButtonMetadata()
+        aboutButton.font = .systemFont(ofSize: 12, weight: .medium)
+        aboutButton.toolTip = L(
+            "关于小宇、橘皮阿一与宇数工作室（官网 yushu.ing、社交主页与开源项目）",
+            ja: "小宇・Chuupiayi・Yushu Studio について（公式サイト・SNS・オープンソース作品）",
+            en: "About Xiaoyu, Chuupiayi & Yushu Studio (yushu.ing, social links & open-source projects)"
+        )
 
         moreButton = grid.place(
             LaunchActionButton(L("更多", ja: "その他", en: "More"), symbol: "ellipsis", iconOnly: true) { [weak self] sender in
                 self?.showMoreMenu(sender)
             },
-            654, 8, 32, 29
+            656, 8, 32, 29
         )
         heading = grid.addText(L("你要解锁什么？", ja: "何を有効にしますか？", en: "What to unlock?"), 28, 46, 440, 34, size: 23, weight: .bold, alignment: .left)
         statusBadge = GlassBadgePill(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, fontSize: 10.5)
@@ -448,6 +474,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         routeGuideButton.isHidden = true
         routeGuideButton.isEnabled = false
+
+        updatePillButton = grid.place(
+            LaunchActionButton(
+                L("有新版本", ja: "新着あり", en: "Update"),
+                symbol: "arrow.down.circle.fill",
+                symbolTint: .systemBlue
+            ) { [weak self] _ in
+                self?.openUpdateModal(triggerCheck: false)
+            },
+            260, 80, 96, 20
+        )
+        updatePillButton.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        updatePillButton.isHidden = true
+        updatePillButton.isEnabled = false
 
         recoveryButton = grid.place(
             LaunchActionButton(L("安全回退", ja: "安全な復元", en: "Restore"), symbol: "arrow.counterclockwise", symbolTint: .secondaryLabelColor) { [weak self] _ in
@@ -495,32 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updateStarRepoBadgeUI()
     }
 
-    private func updateLanguageButtonMetadata() {
-        languageButton?.setAccessibilityLabel(
-            L(
-                "切换语言：中/日/EN（当前简体中文）",
-                ja: "言語切替：中/日/EN（現在日本語）",
-                en: "Switch Language: 中/日/EN (Current: English)"
-            )
-        )
-        languageButton?.toolTip = L(
-            "一键切换语言：中文 → 日本語 → English（当前：简体中文；右键或在「…」菜单可设为跟随系统）",
-            ja: "ワンクリックで言語切替：中文 → 日本語 → English（現在：日本語・右クリックまたは「…」でシステム言語連動）",
-            en: "Click to cycle language: 中文 → 日本語 → English (Current: English; right-click or use '…' for Follow System)"
-        )
-    }
-
-    private func toggleLanguageQuickly() {
-        let next: AppLanguagePreference
-        switch AppLanguageManager.current {
-        case .zhHans: next = .ja
-        case .ja: next = .en
-        case .en: next = .zhHans
-        }
-        setLanguagePreference(next)
-    }
-
-    private func buildLanguageMenu() -> NSMenu {
+    func buildLanguageMenu() -> NSMenu {
         let currentPref = AppLanguageManager.loadPreference(from: defaults)
         let currentLang = AppLanguageManager.current
         let menu = NSMenu(title: L("界面语言 / 言語", ja: "表示言語 / 语言", en: "Language"))
@@ -570,8 +585,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ja: "無料オープンソースです。GitHub で Star を押して継続開発を応援できます",
             en: "Free & open source — star on GitHub to support ongoing updates"
         )
-        languageButton?.updateAppearance(title: AppLanguageManager.current.topbarShortTitle)
-        updateLanguageButtonMetadata()
+        aboutButton?.updateAppearance(title: L("关于作者", ja: "作者紹介", en: "About"))
+        aboutButton?.toolTip = L(
+            "关于小宇、橘皮阿一与宇数工作室（官网 yushu.ing、社交主页与开源项目）",
+            ja: "小宇・Chuupiayi・Yushu Studio について（公式サイト・SNS・オープンソース作品）",
+            en: "About Xiaoyu, Chuupiayi & Yushu Studio (yushu.ing, social links & open-source projects)"
+        )
         moreButton?.setAccessibilityLabel(L("更多", ja: "その他", en: "More"))
         moreButton?.toolTip = L("更多", ja: "その他", en: "More")
         recoveryButton?.updateAppearance(title: L("安全回退", ja: "安全な復元", en: "Restore"))
@@ -601,7 +620,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             heading?.stringValue = L("你要解锁什么？", ja: "何を有効にしますか？", en: "What to unlock?")
             layoutHeaderActions(hasPending: false)
             cleanlinessButton?.updateAppearance(title: L("网络体检中…", ja: "回線診断中…", en: "Checking Net…"), symbol: "ellipsis.circle", symbolTint: .secondaryLabelColor)
-            statusBadge?.update(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, width: 110...250)
+            lastStatusBadgeWidth = statusBadge?.update(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, width: 110...250) ?? 110
+            layoutStatusRow()
         }
         let hudMessage: String
         switch resolved {
@@ -626,6 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let appName = L("Mac解锁助手", ja: "MacOverseas", en: "MacOverseas")
         let app = submenu(appName)
         app.addItem(MenuClosureItem(L("关于 Mac解锁助手", ja: "MacOverseas について", en: "About MacOverseas")) { [weak self] in self?.showAbout() })
+        app.addItem(MenuClosureItem(L("检查更新…", ja: "アップデートを確認…", en: "Check for Updates…"), key: "u") { [weak self] in self?.openUpdateModal(triggerCheck: true) })
         app.addItem(.separator())
         app.addItem(withTitle: L("隐藏 Mac解锁助手", ja: "MacOverseas を隠す", en: "Hide MacOverseas"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: L("退出 Mac解锁助手", ja: "MacOverseas を終了", en: "Quit MacOverseas"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -685,10 +706,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             menu.addItem(MenuClosureItem(L("网络纯净度体检…", ja: "ネットワーク清浄度診断…", en: "Network Cleanliness Check…"), key: "k") { [weak self] in
                 self?.showProxyCleanlinessModal()
             })
+            if state.supportsAppleIntelligenceVersionGuide {
+                menu.addItem(MenuClosureItem(L("Apple 智能版本差异（27.3+ / 以下）…", ja: "Apple Intelligence OS 比較（27.3 以降／未満）…", en: "Apple Intelligence OS Differences (27.3+ vs. Earlier)…")) { [weak self] in
+                    self?.showAppleIntelligenceVersionModal()
+                })
+            }
             if state.snapshot.isEligibleForQwenBridgeUI {
-                menu.addItem(MenuClosureItem(L("千问借壳换大模型（免关 SIP · 27.3+）…", ja: "Qwen ブリッジでモデル切替（SIP 不要 · 27.3+）…", en: "Qwen Bridge: Any AI Model (No SIP · 27.3+)…")) { [weak self] in
+                menu.addItem(MenuClosureItem(L("千问借壳换大模型（免关 SIP · 27.3）…", ja: "Qwen ブリッジでモデル切替（SIP 不要 · 27.3）…", en: "Qwen Bridge: Any AI Model (No SIP · 27.3)…")) { [weak self] in
                     self?.showQwenBridgeModal()
                 })
+            }
+            if state.shouldOfferAIRouteGuide {
                 menu.addItem(MenuClosureItem(L("路线怎么选（免 SIP vs 全套海外）…", ja: "2つのAIルートの選び方…", en: "Compare AI Routes (No SIP vs. Full Overseas)…")) { [weak self] in
                     self?.showAIRouteGuideModal(originScenario: nil)
                 })
@@ -713,7 +741,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(MenuClosureItem(L("打开网页版指南", ja: "Web ガイドを開く", en: "Open Web Guide")) { [weak self] in self?.openExternalURL(LocalSystemInspector.localizedWebGuideURL) })
         menu.addItem(MenuClosureItem(L("问题反馈…", ja: "不具合報告・お問合せ…", en: "Support & Feedback…"), key: "/") { [weak self] in self?.showFeedbackModal() })
         menu.addItem(MenuClosureItem(L("给作者加 Star（GitHub）", ja: "GitHub で Star 応援", en: "Star on GitHub")) { [weak self] in self?.showStarSupportModal() })
-        menu.addItem(MenuClosureItem(L("关于与开源致谢", ja: "このアプリと謝辞", en: "About & Open-Source Credits")) { [weak self] in self?.showAbout() })
+        let updateMenuTitle: String = {
+            switch updater.state {
+            case .readyToInstall(let rel, _, _):
+                return L("重启安装 v\(rel.version)…", ja: "再起動して v\(rel.version) を適用…", en: "Restart to Update v\(rel.version)…")
+            case .available(let rel):
+                return L("新版本 v\(rel.version) 可更新…", ja: "新バージョン v\(rel.version) を確認…", en: "Update Available (v\(rel.version))…")
+            default:
+                return L("检查更新…", ja: "アップデートを確認…", en: "Check for Updates…")
+            }
+        }()
+        let updateMenuItem = MenuClosureItem(updateMenuTitle, key: "u") { [weak self] in
+            guard let self else { return }
+            let shouldCheck: Bool
+            switch self.updater.state {
+            case .available, .readyToInstall, .downloading, .installing: shouldCheck = false
+            default: shouldCheck = true
+            }
+            self.openUpdateModal(triggerCheck: shouldCheck)
+        }
+        updateMenuItem.isEnabled = !busyOperation && !updater.isBusyInstalling
+        menu.addItem(updateMenuItem)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
     }
 
@@ -734,8 +782,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         cleanlinessButton.isEnabled = false
         cleanlinessButton.setLoading(true)
         cleanlinessButton.updateAppearance(title: L("网络体检中…", ja: "回線診断中…", en: "Checking Net…"), symbol: "ellipsis.circle", symbolTint: .secondaryLabelColor)
-        statusBadge.update(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, width: 110...250)
+        lastStatusBadgeWidth = statusBadge.update(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, width: 110...250)
         statusBadge.setLoading(true)
+        layoutStatusRow()
         for tile in tiles.values { tile.setStatus(.checking) }
 
         LiveNetworkProber.runAllProbes { [weak self] probes in
@@ -833,20 +882,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ? .systemOrange
             : (snapshot.regionClass.isChinaMainland ? .controlAccentColor : .systemGreen)
         statusBadge.setLoading(false)
-        let badgeTargetW = statusBadge.update(text: nextState.compactStatusChipText, tint: badgeTint, width: 110...250)
-
         let showRouteGuide = nextState.shouldOfferAIRouteGuide
-        routeGuideButton.isHidden = !showRouteGuide
-        routeGuideButton.isEnabled = overlay == nil && showRouteGuide
-        if showRouteGuide {
-            let guideTitle = L("路线怎么选？", ja: "ルート比較", en: "Compare Routes")
-            let guideFont = routeGuideButton.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
-            let textW = ceil((guideTitle as NSString).size(withAttributes: [.font: guideFont]).width)
-            let iconW = routeGuideButton.image?.size.width ?? 14
-            let guideW = min(136, max(84, textW + iconW + 28))
-            let guideX = min(424 - guideW, 28 + badgeTargetW + 8)
-            routeGuideButton.frame = NSRect(x: guideX.rounded(), y: 80, width: guideW.rounded(), height: 20)
-        }
+        let showUpdatePill = updater.shouldShowHeaderPill
+        let badgeUpperW = computeStatusBadgeMaxWidth(showRouteGuide: showRouteGuide, showUpdatePill: showUpdatePill)
+        lastStatusBadgeWidth = statusBadge.update(text: nextState.compactStatusChipText, tint: badgeTint, width: 110...badgeUpperW)
+        layoutStatusRow()
 
         let hasPending = !nextState.pendingScenarios.isEmpty
         batchAIButton.isEnabled = overlay == nil && hasPending
@@ -888,10 +928,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - Modal Overlay Presentation
 
     private func dismissOverlay() {
-        guard !busyOperation else { return }
+        guard !busyOperation && !updater.isBusyInstalling else { return }
         activeStarContext = nil
         window.makeFirstResponder(nil)
         modalFieldDelegate = nil
+        updateModalActive = false
+        updateModalRenderedKind = nil
+        updateProgressBar = nil
+        updateProgressStepLabel = nil
+        updateProgressDetailLabel = nil
         let departing = overlay
         overlay = nil
         departing?.dismissAnimated()
@@ -902,16 +947,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         cleanlinessButton.isEnabled = !checking
         feedbackButton.isEnabled = true
         starButton.isEnabled = true
-        languageButton.isEnabled = true
+        aboutButton.isEnabled = true
         moreButton.isEnabled = true
         recoveryButton.isEnabled = !checking && state != nil
         batchAIButton.isEnabled = !checking && state?.pendingScenarios.isEmpty == false
         routeGuideButton.isEnabled = !checking && state?.shouldOfferAIRouteGuide == true
+        updatePillButton.isEnabled = updater.shouldShowHeaderPill
     }
 
     private func presentPopover(width: CGFloat, height: CGFloat, allowDismiss: Bool = true) -> FlippedView {
         activeStarContext = nil
         modalFieldDelegate = nil
+        updateModalActive = false
+        updateModalRenderedKind = nil
+        updateProgressBar = nil
+        updateProgressStepLabel = nil
+        updateProgressDetailLabel = nil
         if let previous = overlay {
             window.makeFirstResponder(nil)
             modalFieldDelegate = nil
@@ -923,11 +974,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         recoveryButton.isEnabled = false
         batchAIButton.isEnabled = false
         routeGuideButton.isEnabled = false
+        updatePillButton.isEnabled = false
         macGPSButton.isEnabled = false
         cleanlinessButton.isEnabled = false
         feedbackButton.isEnabled = false
         starButton.isEnabled = false
-        languageButton.isEnabled = false
+        aboutButton.isEnabled = false
         moreButton.isEnabled = false
         surface.grid.setAccessibilityHidden(true)
         let modal = GlassModalOverlay(over: surface, width: width, height: height, allowDismiss: allowDismiss) { [weak self] in
@@ -988,6 +1040,217 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     // MARK: - Tile Flows
+
+    func showAppleIntelligenceVersionModal() {
+        guard !checking, !busyOperation, let state else { NSSound.beep(); return }
+        let modalW: CGFloat = 568
+        let modalH: CGFloat = 364
+        let body = presentPopover(width: modalW, height: modalH)
+
+        body.place(NSImageView(image: ScenarioID.appleIntelligence.launchIcon), 20, 16, 46, 46)
+            .imageScaling = .scaleProportionallyUpOrDown
+        body.addText(
+            L("Apple 智能 · 先选择系统版本", ja: "Apple Intelligence · 先に OS を選択", en: "Apple Intelligence · Select macOS"),
+            76, 16, 444, 24,
+            size: 17, weight: .bold, alignment: .left
+        )
+        body.addText(
+            state.appleIntelligenceVersionGuideSubtitle,
+            76, 43, 448, 34,
+            size: 11.5, secondary: true, alignment: .left
+        )
+
+        let cards = state.appleIntelligenceVersionCards()
+        let cardY: CGFloat = 86
+        let cardW: CGFloat = 258
+        let cardH: CGFloat = 258
+        let cardGap: CGFloat = 12
+        var primaryCTA: NSButton?
+
+        for (index, info) in cards.enumerated() {
+            let cardX: CGFloat = 20 + CGFloat(index) * (cardW + cardGap)
+            let card = FeedbackCardView(cornerRadius: 14, tone: info.isCurrentMac ? .accent : .neutral)
+            body.place(card, cardX, cardY, cardW, cardH)
+
+            let badgeTint: NSColor
+            if info.isCurrentMac {
+                badgeTint = .controlAccentColor
+            } else if info.band == .macOS273OrLater {
+                badgeTint = .systemGreen
+            } else {
+                badgeTint = .secondaryLabelColor
+            }
+            let pill = GlassBadgePill(text: info.badgeText, tint: badgeTint, fontSize: 10)
+            let pillW = min(cardW - 28, max(96, ceil(pill.fittingSize.width) + 12))
+            card.place(pill, 14, 14, pillW, 20)
+
+            card.addText(info.title, 14, 40, cardW - 28, 22, size: 14.5, weight: .semibold, alignment: .left)
+
+            let subLabel = NSTextField(labelWithString: info.subtitle)
+            subLabel.font = .systemFont(ofSize: 11, weight: .medium)
+            subLabel.textColor = .secondaryLabelColor
+            subLabel.lineBreakMode = .byTruncatingTail
+            subLabel.isSelectable = false
+            card.place(subLabel, 14, 63, cardW - 28, 17)
+
+            let divider = NSBox()
+            divider.boxType = .separator
+            card.place(divider, 14, 85, cardW - 28, 1)
+
+            var by: CGFloat = 93
+            for bullet in info.bullets {
+                let lbl = NSTextField(wrappingLabelWithString: bullet.text)
+                lbl.font = .systemFont(ofSize: 11.5, weight: .regular)
+                lbl.textColor = bullet.isCaution ? .secondaryLabelColor : .labelColor
+                lbl.isSelectable = false
+                card.place(lbl, 14, by, cardW - 28, 34)
+                by += 37
+            }
+
+            let btnSymbol: String
+            if info.isCurrentMac {
+                btnSymbol = "checkmark.circle.fill"
+            } else if info.band == .macOS273OrLater {
+                btnSymbol = "arrow.up.circle"
+            } else {
+                btnSymbol = "clock.arrow.circlepath"
+            }
+            let btn = LaunchActionButton(info.buttonTitle, symbol: btnSymbol, primary: info.isCurrentMac) { [weak self] _ in
+                self?.handleAppleIntelligenceVersionChoice(info.band)
+            }
+            btn.font = .systemFont(ofSize: 12.5, weight: info.isCurrentMac ? .semibold : .medium)
+            card.place(btn, 14, cardH - 46, cardW - 28, 32)
+            if info.isCurrentMac { primaryCTA = btn }
+
+            GlassMotion.enter(card, scale: 0.975, drop: 5, delay: 0.02 + Double(index) * 0.035)
+        }
+
+        if let primaryCTA {
+            window.makeFirstResponder(primaryCTA)
+        }
+    }
+
+    private func handleAppleIntelligenceVersionChoice(_ band: AppleIntelligenceOSBand) {
+        guard let state else { return }
+        let isActual273Plus = state.snapshot.isOnQwenTrackOS
+        let osLabel = state.detectedOSDisplayLabel
+        let softwareUpdateURL = "x-apple.systempreferences:com.apple.Software-Update-Settings.extension"
+
+        switch band {
+        case .macOS273OrLater:
+            if isActual273Plus {
+                openTile(.appleIntelligence, bypassVersionGuide: true)
+                return
+            }
+            if state.snapshot.regionClass.isChinaMainland {
+                showNotice(
+                    title: L("当前本机为 \(osLabel)（低于 27.3）", ja: "本機は \(osLabel)（27.3 未満）です", en: "This Mac Runs \(osLabel) (< 27.3)"),
+                    details: L(
+                        "国行原生 Apple 智能（免关 SIP）需升级到 macOS 27.3 及以上；注：免 SIP「Siri 使用任何模型」仅限 27.3，27.3.1+ 已被系统拦截。可前往软件更新升级，或先按 27.3 以下解锁海外版。",
+                        ja: "中国版標準 Apple Intelligence（SIP 不要）は macOS 27.3 以降が必要です（SIP 不要のモデル切替は 27.3 のみ、27.3.1+ は制限）。先に更新するか、27.3 未満のまま海外版解除へ進んでください。",
+                        en: "Native China Apple Intelligence (no SIP) requires macOS 27.3+ (note: Zero-SIP Any AI bridge works on 27.3 only and is blocked on 27.3.1+). Update via Software Update or continue pre-27.3 overseas unlock."
+                    ),
+                    glyph: "arrow.up.circle.fill",
+                    tint: .systemBlue,
+                    primaryTitle: L("打开软件更新", ja: "ソフトウェア更新", en: "Software Update"),
+                    primaryAction: { [weak self] in
+                        self?.recheckOnReturn = .appleIntelligence
+                        self?.openExternalURL(softwareUpdateURL)
+                    },
+                    secondaryTitle: L("按 27.3 以下继续", ja: "27.3 未満で続行", en: "Continue (< 27.3)"),
+                    secondaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true)
+                    }
+                )
+            } else {
+                showNotice(
+                    title: L("当前本机为 \(osLabel)（低于 27.3）", ja: "本機は \(osLabel)（27.3 未満）です", en: "This Mac Runs \(osLabel) (< 27.3)"),
+                    details: L(
+                        "外版机型在当前系统即可免关 SIP 解锁海外版 Apple 智能与原生 ChatGPT，无需等待升级；也可前往系统设置更新至最新 macOS。",
+                        ja: "海外モデルはこのまま SIP 不要で Apple Intelligence と純正 ChatGPT を有効化できます（先に OS を更新することも可能です）。",
+                        en: "Overseas Macs can already unlock Global Apple Intelligence & native ChatGPT on this version without disabling SIP—or you can update macOS first."
+                    ),
+                    glyph: "arrow.up.circle.fill",
+                    tint: .systemBlue,
+                    primaryTitle: L("按当前版本继续", ja: "このまま続行", en: "Continue Now"),
+                    primaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true)
+                    },
+                    secondaryTitle: L("打开软件更新", ja: "ソフトウェア更新", en: "Software Update"),
+                    secondaryAction: { [weak self] in
+                        self?.recheckOnReturn = .appleIntelligence
+                        self?.openExternalURL(softwareUpdateURL)
+                    }
+                )
+            }
+
+        case .beforeMacOS273:
+            if !isActual273Plus {
+                openTile(.appleIntelligence, bypassVersionGuide: true)
+                return
+            }
+            if state.snapshot.isChinaAITrackBlockingChatGPT {
+                if state.snapshot.isQwenBridgeBlockedByOS {
+                    showNotice(
+                        title: L("本机已是 \(osLabel)（27.3.1+）", ja: "本機は \(osLabel)（27.3.1+）です", en: "This Mac Runs \(osLabel) (27.3.1+)"),
+                        details: L(
+                            "当前处于 \(osLabel) 国行千问轨（原生自带 Apple 智能，免 SIP 千问桥接已被系统拦截）；如需解锁海外完整版与原生 ChatGPT（需恢复模式），点右侧直接继续即可。",
+                            ja: "現在は \(osLabel) 中国 Qwen 枠です（標準 Apple Intelligence 対応・SIP 不要ブリッジは OS 制限）。海外フル版＋純正 ChatGPT（要リカバリ）は右からそのまま続行できます。",
+                            en: "This Mac is on the \(osLabel) China Qwen track (native Apple Intelligence included; Zero-SIP bridge is blocked by the OS). Continue on the right for full overseas unlock & native ChatGPT (Recovery Mode)."
+                        ),
+                        glyph: "info.circle.fill",
+                        tint: .controlAccentColor,
+                        primaryTitle: L("继续海外版解锁", ja: "海外版解除へ", en: "Overseas Unlock"),
+                        primaryAction: { [weak self] in
+                            self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                        },
+                        secondaryTitle: L("返回版本对比", ja: "比較へ戻る", en: "Back to Compare"),
+                        secondaryAction: { [weak self] in
+                            self?.showAppleIntelligenceVersionModal()
+                        }
+                    )
+                } else {
+                    showNotice(
+                        title: L("本机已是 \(osLabel)（27.3+）", ja: "本機は \(osLabel)（27.3 以降）です", en: "This Mac Runs \(osLabel) (27.3+)"),
+                        details: L(
+                            "当前处于 macOS 27.3 国行千问轨，支持免关 SIP「Siri 使用任何模型」；如果你确定要走与 27.3 以下相同的海外版解锁（含原生 ChatGPT，需恢复模式），点左侧继续。",
+                            ja: "現在は macOS 27.3 中国 Qwen 枠のため SIP 不要「Siri で任意モデル」が使えます。27.3 未満と同じ海外フル解除（純正 ChatGPT・要リカバリ）を選ぶ場合は左から続行できます。",
+                            en: "This Mac is on the macOS 27.3 China Qwen track with Zero-SIP \"Any AI for Siri\". If you specifically want the pre-27.3 style full overseas unlock (native ChatGPT via Recovery Mode), continue on the left."
+                        ),
+                        glyph: "info.circle.fill",
+                        tint: .controlAccentColor,
+                        primaryTitle: L("按 27.3+ 继续", ja: "27.3 以降で続行", en: "Continue (27.3+)"),
+                        primaryAction: { [weak self] in
+                            self?.openTile(.appleIntelligence, bypassVersionGuide: true)
+                        },
+                        secondaryTitle: L("仍走海外版解锁", ja: "海外フル解除へ", en: "Overseas Unlock"),
+                        secondaryAction: { [weak self] in
+                            self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                        }
+                    )
+                }
+            } else {
+                showNotice(
+                    title: L("本机已是 \(osLabel)（27.3+）", ja: "本機は \(osLabel)（27.3 以降）です", en: "This Mac Runs \(osLabel) (27.3+)"),
+                    details: L(
+                        "检测到当前处于 \(osLabel) 海外轨，无需关 SIP 或千问桥接，直接按海外版流程补齐剩余步骤即可启用 Apple 智能与原生 ChatGPT。",
+                        ja: "\(osLabel) の海外枠のため、SIP 変更や Qwen ブリッジ不要でそのまま Apple Intelligence と純正 ChatGPT を設定できます。",
+                        en: "This Mac is already on the \(osLabel) overseas track—no SIP changes or Qwen Bridge needed. Continue directly to finish setting up Apple Intelligence & native ChatGPT."
+                    ),
+                    glyph: "info.circle.fill",
+                    tint: .controlAccentColor,
+                    primaryTitle: L("继续解锁", ja: "このまま続行", en: "Continue"),
+                    primaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                    },
+                    secondaryTitle: L("返回版本对比", ja: "比較へ戻る", en: "Back to Compare"),
+                    secondaryAction: { [weak self] in
+                        self?.showAppleIntelligenceVersionModal()
+                    }
+                )
+            }
+        }
+    }
 
     func showAIRouteGuideModal(originScenario: ScenarioID? = nil) {
         guard !checking, !busyOperation else { NSSound.beep(); return }
@@ -1085,7 +1348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { [weak self] in
             guard let self else { return }
             self.defaults.set(true, forKey: self.seenAIRouteGuideKey)
-            self.openTile(overseasTarget, bypassRouteGuide: true)
+            self.openTile(overseasTarget, bypassVersionGuide: true, bypassRouteGuide: true)
         }
     }
 
@@ -1117,6 +1380,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 glyph: "bolt.shield",
                 tint: .secondaryLabelColor
             )
+        case .bridgeOSBlocked(let installed):
+            if installed {
+                showNotice(
+                    title: L("千问桥接在 macOS 27.3.1+ 已失效", ja: "macOS 27.3.1+ でブリッジ無効", en: "Bridge Blocked on macOS 27.3.1+"),
+                    details: L(
+                        "macOS 27.3.1 起系统（Anvil）拒绝非内置根证书，已安装的千问桥接会令登录与 Siri 问答均报错。\n\n请点下方进入管理页选择「停用并彻底清理」恢复原生千问，或改走海外区码解锁。",
+                        ja: "macOS 27.3.1 以降はシステム（Anvil）が独自 CA を拒否するため、導入済みブリッジはログイン・Siri 応答とも失敗します。\n\n管理画面で「停止・完全削除」して公式 Qwen へ戻すか、海外解除をご利用ください。",
+                        en: "macOS 27.3.1+ (Anvil) rejects local CAs, causing both sign-in and Siri queries to fail while the bridge is installed.\n\nOpen Bridge Settings to click \"Stop & Remove\" and restore native Qwen, or switch to overseas unlock."
+                    ),
+                    glyph: "exclamationmark.triangle.fill",
+                    tint: .systemOrange,
+                    primaryTitle: L("去停用并清理", ja: "停止・削除へ", en: "Manage & Remove"),
+                    primaryAction: { [weak self] in self?.showQwenBridgeModal() },
+                    secondaryTitle: L("安全回退", ja: "安全な復元", en: "Restore"),
+                    secondaryAction: { [weak self] in self?.openRecoveryCard() }
+                )
+            } else {
+                showNotice(
+                    title: L("Siri 使用任何模型 · macOS 27.3.1+ 受限", ja: "Siri で任意モデル · 27.3.1+ 制限", en: "Any AI for Siri · Blocked on 27.3.1+"),
+                    details: L(
+                        "macOS 27.3.1 起系统（Anvil）强制校验系统内置根证书，免关 SIP 本地 CA 桥接在登录与 Siri 问答阶段均被拦截（仅限 macOS 27.3）。\n\n国行 Mac 改用海外 AI 请走「Apple 智能」内置区码解锁。",
+                        ja: "macOS 27.3.1 以降はシステム（Anvil）が内蔵ルート証明書を強制するため、SIP 不要ローカル CA ブリッジはログイン・Siri 応答とも拒否されます（27.3 のみ）。\n\n海外 AI は「Apple Intelligence」の地域コード解除をご利用ください。",
+                        en: "Starting in macOS 27.3.1, Apple's Anvil enforces System Root TLS, blocking local-CA Qwen Bridge for both sign-in and Siri queries (macOS 27.3 only).\n\nUse the Apple Intelligence tile's RegionSpoof route for overseas AI."
+                    ),
+                    glyph: "exclamationmark.shield",
+                    tint: .secondaryLabelColor,
+                    primaryTitle: L("改走海外解锁", ja: "海外解除へ", en: "Overseas Unlock"),
+                    primaryAction: { [weak self] in self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true) },
+                    secondaryTitle: L("关闭", ja: "閉じる", en: "Close"),
+                    secondaryAction: { [weak self] in self?.dismissOverlay() }
+                )
+            }
         case .bridgeNotNeeded:
             showNotice(
                 title: L("Siri 使用任何模型 · 外区无需启用", ja: "Siri で任意モデル · 海外枠のため不要", en: "Siri Any Model · Not Needed"),
@@ -1135,8 +1430,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func openTile(_ scenario: ScenarioID, bypassRouteGuide: Bool = false, bypassBridgeCovered: Bool = false) {
+    private func openTile(_ scenario: ScenarioID, bypassVersionGuide: Bool = false, bypassRouteGuide: Bool = false, bypassBridgeCovered: Bool = false) {
         guard !checking, !busyOperation, let state else { NSSound.beep(); return }
+        let tileStatus = state.status(for: scenario)
+        if scenario == .appleIntelligence && !bypassVersionGuide {
+            switch tileStatus {
+            case .remaining, .overseasRemaining, .confirm:
+                showAppleIntelligenceVersionModal()
+                return
+            default:
+                break
+            }
+        }
         if !bypassRouteGuide
             && (scenario == .appleIntelligence || scenario == .chatgptExtension)
             && state.shouldOfferAIRouteGuide
@@ -1144,7 +1449,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             showAIRouteGuideModal(originScenario: scenario)
             return
         }
-        let tileStatus = state.status(for: scenario)
         if tileStatus == .bridgeCovered && !bypassBridgeCovered {
             let siriTarget = state.availableLaunchTarget(for: .appleIntelligence)
             showNotice(
@@ -1159,14 +1463,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 primaryTitle: siriTarget?.buttonTitle,
                 primaryAction: siriTarget.map { target in { [weak self] in self?.launchAvailableTarget(target) } },
                 secondaryTitle: L("仍要切海外版", ja: "海外版へ切替", en: "Switch to Overseas"),
-                secondaryAction: { [weak self] in self?.openTile(scenario, bypassRouteGuide: true, bypassBridgeCovered: true) }
+                secondaryAction: { [weak self] in self?.openTile(scenario, bypassVersionGuide: true, bypassRouteGuide: true, bypassBridgeCovered: true) }
             )
             return
         }
         switch tileStatus {
         case .checking:
             return
-        case .bridgeRunning, .bridgeNeedsUpgrade, .bridgeNeedsQwen, .bridgeStopped, .bridgeReady, .bridgeOSOnly, .bridgeNotNeeded:
+        case .bridgeRunning, .bridgeNeedsUpgrade, .bridgeNeedsQwen, .bridgeStopped, .bridgeReady, .bridgeOSOnly, .bridgeOSBlocked, .bridgeNotNeeded:
             openQwenBridgeTile()
             return
         case .available:
@@ -1215,9 +1519,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             if (scenario == .appleIntelligence || scenario == .chatgptExtension) && state.snapshot.qwenBridge.installed {
                 let qb = state.snapshot.qwenBridge
-                let qbNote = qb.running
-                    ? L("\n\n免关 SIP 千问桥接运行中（\(qb.provider.uppercased()) · \(qb.model)），已覆盖 Siri 对话、写作工具、视觉智能与画图。", ja: "\n\nSIP 不要 Qwen ブリッジが稼働中（\(qb.provider.uppercased()) · \(qb.model)）。Siri・作文・視覚・画像生成に対応しています。", en: "\n\nNo-SIP Qwen Bridge is active (\(qb.provider.uppercased()) · \(qb.model)), powering Siri chat, Writing Tools, Visual Intelligence, and image generation.")
-                    : L("\n\n检测到已安装免关 SIP 千问桥接（当前未运行），可点击下方管理或彻底清理。", ja: "\n\nSIP 不要 Qwen ブリッジが導入済み（停止中）です。下から管理または削除できます。", en: "\n\nNo-SIP Qwen Bridge is installed (currently stopped). Click below to manage or completely remove it.")
+                let qbNote: String
+                if state.snapshot.isQwenBridgeBlockedByOS {
+                    qbNote = L("\n\n检测到残留的千问桥接（macOS 27.3.1+ 系统已拦截本地 CA），建议点击下方彻底清理。", ja: "\n\n残留 Qwen ブリッジを検出しました（macOS 27.3.1+ では独自 CA 拒否）。下から完全削除をおすすめします。", en: "\n\nLegacy Qwen Bridge detected (blocked on macOS 27.3.1+ by System Root TLS). Click below to remove it cleanly.")
+                } else {
+                    qbNote = qb.running
+                        ? L("\n\n免关 SIP 千问桥接运行中（\(qb.provider.uppercased()) · \(qb.model)），已覆盖 Siri 对话、写作工具、视觉智能与画图。", ja: "\n\nSIP 不要 Qwen ブリッジが稼働中（\(qb.provider.uppercased()) · \(qb.model)）。Siri・作文・視覚・画像生成に対応しています。", en: "\n\nNo-SIP Qwen Bridge is active (\(qb.provider.uppercased()) · \(qb.model)), powering Siri chat, Writing Tools, Visual Intelligence, and image generation.")
+                        : L("\n\n检测到已安装免关 SIP 千问桥接（当前未运行），可点击下方管理或彻底清理。", ja: "\n\nSIP 不要 Qwen ブリッジが導入済み（停止中）です。下から管理または削除できます。", en: "\n\nNo-SIP Qwen Bridge is installed (currently stopped). Click below to manage or completely remove it.")
+                }
                 showNotice(
                     title: L("\(scenario.tileCaption) · 已可用", ja: "\(scenario.tileCaption) · 利用可能", en: "\(scenario.tileCaption) · Ready"),
                     details: state.availableNote(for: scenario) + qbNote,
@@ -1255,7 +1564,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if scenario == .chatgptExtension
                 && todo.count == 1
                 && first.id == "gpt.step2"
-                && state.snapshot.qwenBridge.isHealthy
+                && state.snapshot.isQwenBridgeEffective
                 && state.snapshot.systemQwenExtension == .disabled {
                 openManualStep(scenario)
                 return
@@ -1270,6 +1579,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let showCDNFooter = (scenario == .appleIntelligence && state.shouldShowAppleCDNNotice)
             let showQwenBridgeChoice = (scenario == .appleIntelligence || scenario == .chatgptExtension)
                 && state.snapshot.isEligibleForQwenBridgeUI
+                && !state.snapshot.isQwenBridgeBlockedByOS
             if showQwenBridgeChoice {
                 let qb = state.snapshot.qwenBridge
                 let qbTitle: String
@@ -2027,11 +2337,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             22, 14, 490, 22, size: 15.5, weight: .semibold, alignment: .left
         )
 
-        let needsHelperUpgrade = status.installed && (snap?.qwenBridgeHelperOutdated == true)
-        let needsSystemQwenEnable = !needsHelperUpgrade && status.isHealthy && snap?.systemQwenExtension == .disabled
+        let osBlocked = snap?.isQwenBridgeBlockedByOS == true
+        let needsHelperUpgrade = !osBlocked && status.installed && (snap?.qwenBridgeHelperOutdated == true)
+        let needsSystemQwenEnable = !osBlocked && !needsHelperUpgrade && status.isHealthy && snap?.systemQwenExtension == .disabled
         let subtitle: String
         let subColor: NSColor
-        if needsHelperUpgrade {
+        if osBlocked {
+            subtitle = status.installed
+                ? L(
+                    "⚠ macOS 27.3.1+ 拒绝本地 CA，桥接已失效，请点下方「停用并彻底清理」恢复原生千问",
+                    ja: "⚠ macOS 27.3.1+ は独自 CA を拒否。「停止・完全削除」で公式 Qwen へ戻してください",
+                    en: "⚠ macOS 27.3.1+ blocks local CAs — click \"Stop & Remove\" to restore native Qwen"
+                )
+                : L(
+                    "⚠ macOS 27.3.1+ 拦截本地 CA，免 SIP 千问桥接仅限 macOS 27.3（26C62）",
+                    ja: "⚠ macOS 27.3.1+ はローカル CA を拒否（SIP 不要ブリッジは 27.3 のみ対応）",
+                    en: "⚠ macOS 27.3.1+ blocks local CAs — Zero-SIP bridge only works on macOS 27.3"
+                )
+            subColor = .systemOrange
+        } else if needsHelperUpgrade {
             subtitle = L(
                 "⚠ 新版桥接组件使用系统钥匙串，请重新输入密钥后保存",
                 ja: "⚠ 新版コンポーネント用に API キーを再入力してください",
@@ -2071,7 +2395,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             subColor = .secondaryLabelColor
         }
         let subField = NSTextField(labelWithString: subtitle)
-        subField.font = .systemFont(ofSize: 11.5, weight: (status.running || needsSystemQwenEnable || needsHelperUpgrade) ? .medium : .regular)
+        subField.font = .systemFont(ofSize: 11.5, weight: (osBlocked || status.running || needsSystemQwenEnable || needsHelperUpgrade) ? .medium : .regular)
         subField.textColor = subColor
         subField.lineBreakMode = .byTruncatingTail
         body.place(subField, 22, 39, needsSystemQwenEnable ? 380 : 516, 18)
@@ -3569,7 +3893,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func showStarSupportModal(context: StarPromptContext = .manualSupport) {
         guard !busyOperation else { NSSound.beep(); return }
         let modalW: CGFloat = 456
-        let modalH: CGFloat = 276
+        let modalH: CGFloat = 334
         let body = presentPopover(width: modalW, height: modalH)
         activeStarContext = context
         starBadgeModalWidth = modalW
@@ -3676,6 +4000,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             macGPSStarBtn.font = .systemFont(ofSize: 12, weight: .medium)
             body.place(macGPSStarBtn, 24 + halfW + 10, secondaryY, halfW, 30)
         }
+
+        let ideaSep = NSView()
+        ideaSep.wantsLayer = true
+        ideaSep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
+        body.place(ideaSep, 24, secondaryY + 39, modalW - 48, 0.5)
+
+        let ideaRow = AboutLinkRowButton(
+            title: L("有其他想做的软件？提交想法", ja: "作ってほしいアプリを提案", en: "Have another app idea? Pitch us"),
+            meta: "\(LocalSystemInspector.ideaSubmissionEmail) ↗",
+            symbol: "lightbulb.max.fill",
+            symbolTint: .systemPurple,
+            highlighted: true,
+            accentTint: .systemPurple,
+            toolTip: L(
+                "有其他想做的软件或定制需求？推荐发邮件至 \(LocalSystemInspector.ideaSubmissionEmail)",
+                ja: "作ってほしいアプリや開発アイデアがあれば \(LocalSystemInspector.ideaSubmissionEmail) までメールでご提案ください",
+                en: "Have another software idea or request? Email us at \(LocalSystemInspector.ideaSubmissionEmail)"
+            )
+        ) { [weak self] _ in
+            self?.showIdeaSubmissionModal(returnToStarContext: context)
+        }
+        body.place(ideaRow, 24, secondaryY + 47, modalW - 48, 38)
 
         #if !LAUNCHPAD_TEST
         probeGitHubConnectivity()
@@ -3971,22 +4317,427 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func showAbout() {
-        guard !busyOperation else { NSSound.beep(); return }
-        showNotice(
-            title: L("Mac解锁助手 v\(appVersionString)", ja: "MacOverseas v\(appVersionString)", en: "MacOverseas v\(appVersionString)"),
-            details: L(
-                "原生 macOS 跨区 Apple 生态体检与解锁启动台（GPL-3.0 开源）。内置跨区定位/国家码引擎（与 MacGPS 互通）及开源区码解锁组件 enableMacosAI（Author: SkyBlue997, Apache-2.0）。",
-                ja: "Mac 向けのネイティブ Apple クロスリージョン診断＆海外機能アンロックランチャー（GPL-3.0）。内蔵ロケーション／国コード制御エンジン（MacGPS 互換）および OSS の enableMacosAI（Author: SkyBlue997, Apache-2.0）を搭載。",
-                en: "Native macOS cross-region Apple ecosystem diagnostics & unlock launcher (GPL-3.0). Includes built-in location/country-code engine (compatible with MacGPS) and open-source enableMacosAI (Author: SkyBlue997, Apache-2.0)."
+    func showAbout() {
+        guard !busyOperation && !updater.isBusyInstalling else { NSSound.beep(); return }
+        let modalW: CGFloat = 616
+        let modalH: CGFloat = 372
+        let body = presentPopover(width: modalW, height: modalH)
+
+        // Top App Identity Strip
+        let appIconView = NSImageView()
+        let appImg: NSImage? = {
+            if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+               let loaded = NSImage(contentsOf: iconURL) {
+                return loaded
+            }
+            let cwdIcon = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("AppIcon.icns")
+            if let loaded = NSImage(contentsOf: cwdIcon) {
+                return loaded
+            }
+            if let appIcon = NSApp.applicationIconImage, appIcon.isValid {
+                return appIcon
+            }
+            return NSImage(systemSymbolName: "globe.asia.australia.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 30, weight: .medium))
+        }()
+        appIconView.image = appImg
+        appIconView.imageScaling = .scaleProportionallyUpOrDown
+        body.place(appIconView, 20, 11, 36, 36)
+
+        let appName = L("Mac解锁助手", ja: "MacOverseas", en: "MacOverseas")
+        let titleField = body.addText(appName, 64, 10, 180, 21, size: 16.5, weight: .bold, alignment: .left)
+        let titleW = ceil((appName as NSString).size(withAttributes: [.font: titleField.font!]).width)
+        titleField.frame = NSRect(x: 64, y: 10, width: titleW + 4, height: 21)
+
+        let verText = "v\(updater.currentVersion)"
+        let verPill = GlassBadgePill(text: verText, tint: .controlAccentColor, fontSize: 10)
+        let verW = max(48, ceil(verPill.fittingSize.width) + 4)
+        body.place(verPill, 64 + titleW + 9, 11, verW, 19)
+
+        body.addText(
+            L(
+                "原生 macOS 跨区 Apple 生态体检与解锁启动台 · GPL-3.0 免费开源",
+                ja: "macOS ネイティブ海外機能診断＆解除ランチャー · GPL-3.0 無料公開",
+                en: "Native macOS Apple Ecosystem Unlock Launchpad · GPL-3.0 Open Source"
             ),
-            glyph: "globe.asia.australia.fill",
-            tint: .controlAccentColor,
-            primaryTitle: L("给作者点 Star", ja: "GitHub で Star", en: "Star on GitHub"),
-            primaryAction: { [weak self] in self?.openGitHubStarPage() },
-            secondaryTitle: L("关闭", ja: "閉じる", en: "Close"),
-            secondaryAction: { [weak self] in self?.dismissOverlay() }
+            64, 32, modalW - 106, 16,
+            size: 11, secondary: true, alignment: .left
         )
+
+        // Left Card: Compact Horizontal Dual Avatars (小宇 & 橘皮阿一) + 4-Column Social Dock + Prominent Official Website Hero Card
+        let leftW: CGFloat = 292
+        let cardH: CGFloat = 205
+        let authorCard = FeedbackCardView(cornerRadius: 14, tone: .neutral)
+        body.place(authorCard, 20, 54, leftW, cardH)
+
+        let avatarSide: CGFloat = 36
+        let xiaoyuAvatarBtn = AboutAvatarButton(
+            image: FeedbackAssetLoader.bundledImage(named: "author-avatar", ext: "jpg"),
+            accessibilityLabel: L("小宇主页", ja: "小宇プロフィール", en: "Xiaoyu Profile"),
+            toolTip: L("小宇 · 宇数工作室（点击打开 B 站主页）", ja: "小宇 · Yushu Studio（Bilibili を開く）", en: "Xiaoyu · Yushu Studio (Open Bilibili)")
+        ) { [weak self] in
+            self?.openExternalURL(LocalSystemInspector.authorBilibiliURL)
+        }
+        authorCard.place(xiaoyuAvatarBtn, 10, 11, avatarSide, avatarSide)
+
+        let chuupiAvatarBtn = AboutAvatarButton(
+            image: FeedbackAssetLoader.bundledImage(named: "chuupi-avatar", ext: "png"),
+            accessibilityLabel: L("橘皮阿一 X 主页", ja: "Chuupiayi X (@sanvalleys)", en: "Chuupiayi X (@sanvalleys)"),
+            toolTip: L("橘皮阿一 · Mac解锁助手维护者（点击打开 X @sanvalleys）", ja: "Chuupiayi · MacOverseas メンテナ（X @sanvalleys を開く）", en: "Chuupiayi · MacOverseas Maintainer (Open X @sanvalleys)")
+        ) { [weak self] in
+            self?.openExternalURL(LocalSystemInspector.chuupiXProfileURL)
+        }
+        authorCard.place(chuupiAvatarBtn, 39, 11, avatarSide, avatarSide)
+
+        authorCard.addText(
+            L("小宇 & 橘皮阿一 · 宇数工作室", ja: "小宇 & Chuupiayi · Yushu", en: "Xiaoyu & Chuupiayi · Yushu"),
+            83, 8, leftW - 93, 17,
+            size: 12, weight: .bold, alignment: .left
+        )
+        authorCard.addText(
+            L(
+                "专注软硬件定制研发与全平台媒体运营，提供企业级技术与数字内容服务。",
+                ja: "ソフト・ハード受託開発とメディア運用を手がける技術スタジオ。",
+                en: "Software & hardware R&D, multi-platform media ops & digital solutions."
+            ),
+            83, 26, leftW - 93, 30,
+            size: 10, secondary: true, alignment: .left
+        )
+
+        let sep = NSView()
+        sep.wantsLayer = true
+        sep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
+        authorCard.place(sep, 12, 61, leftW - 24, 0.5)
+
+        let dockW: CGFloat = 66
+        let dockH: CGFloat = 67
+        let dockGap: CGFloat = 3
+        let dockStartX: CGFloat = 9
+        let dockY: CGFloat = 71
+        let copiedShort = L("已复制 ✓", ja: "コピー ✓", en: "Copied ✓")
+
+        let wechatDock = AboutSocialDockButton(
+            title: L("公众号", ja: "WeChat", en: "WeChat"),
+            subtitle: LocalSystemInspector.authorWechatAccount,
+            image: FeedbackAssetLoader.bundledImage(named: "icon-social-wechat", ext: "png"),
+            fallbackSymbol: "message.fill",
+            toolTip: L("点击复制微信公众号：\(LocalSystemInspector.authorWechatAccount)", ja: "クリックして WeChat 公式名をコピー：\(LocalSystemInspector.authorWechatAccount)", en: "Click to copy WeChat Official Account: \(LocalSystemInspector.authorWechatAccount)")
+        ) { [weak self] btn in
+            guard let self else { return }
+            if self.copyToPasteboard(LocalSystemInspector.authorWechatAccount) {
+                btn.flashCopied(copiedShort)
+                FloatingPasteHUD.shared.show(
+                    message: L("已复制公众号「\(LocalSystemInspector.authorWechatAccount)」，去微信搜一搜关注", ja: "WeChat 公式「\(LocalSystemInspector.authorWechatAccount)」をコピーしました", en: "Copied WeChat Official Account: \(LocalSystemInspector.authorWechatAccount)"),
+                    symbol: "checkmark.circle.fill",
+                    tint: .systemGreen
+                )
+            }
+        }
+        authorCard.place(wechatDock, dockStartX, dockY, dockW, dockH)
+
+        let biliDock = AboutSocialDockButton(
+            title: L("B 站", ja: "Bilibili", en: "Bilibili"),
+            subtitle: L("关注 ↗", ja: "開く ↗", en: "Follow ↗"),
+            image: FeedbackAssetLoader.bundledImage(named: "icon-social-bilibili", ext: "png"),
+            fallbackSymbol: "play.tv.fill",
+            toolTip: L("打开小宇 B 站主页（UID: 82363089）", ja: "小宇の Bilibili チャンネルを開く", en: "Open Xiaoyu's Bilibili channel")
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.authorBilibiliURL)
+        }
+        authorCard.place(biliDock, dockStartX + (dockW + dockGap) * 1, dockY, dockW, dockH)
+
+        let xDock = AboutSocialDockButton(
+            title: "X",
+            subtitle: LocalSystemInspector.feedbackXHandle,
+            image: FeedbackAssetLoader.bundledImage(named: "icon-social-x", ext: "png"),
+            fallbackSymbol: "at",
+            plateStyle: .darkRing,
+            toolTip: L("打开小宇 X 主页（\(LocalSystemInspector.feedbackXHandle)）", ja: "X プロフィール（\(LocalSystemInspector.feedbackXHandle)）を開く", en: "Open X profile (\(LocalSystemInspector.feedbackXHandle))")
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.feedbackXProfileURL)
+        }
+        authorCard.place(xDock, dockStartX + (dockW + dockGap) * 2, dockY, dockW, dockH)
+
+        let qqDock = AboutSocialDockButton(
+            title: "QQ",
+            subtitle: L("点击复制", ja: "コピー", en: "Copy ID"),
+            image: FeedbackAssetLoader.bundledImage(named: "icon-social-qq", ext: "png"),
+            fallbackSymbol: "person.2.fill",
+            plateStyle: .whiteSquircle,
+            toolTip: L("点击复制小宇 QQ 号：\(LocalSystemInspector.authorQQNumber)", ja: "クリックして QQ 番号をコピー：\(LocalSystemInspector.authorQQNumber)", en: "Click to copy QQ ID: \(LocalSystemInspector.authorQQNumber)")
+        ) { [weak self] btn in
+            guard let self else { return }
+            if self.copyToPasteboard(LocalSystemInspector.authorQQNumber) {
+                btn.flashCopied(copiedShort)
+                FloatingPasteHUD.shared.show(
+                    message: L("已复制 QQ 号：\(LocalSystemInspector.authorQQNumber)", ja: "QQ 番号をコピーしました：\(LocalSystemInspector.authorQQNumber)", en: "Copied QQ ID: \(LocalSystemInspector.authorQQNumber)"),
+                    symbol: "doc.on.clipboard.fill",
+                    tint: .systemBlue
+                )
+            }
+        }
+        authorCard.place(qqDock, dockStartX + (dockW + dockGap) * 3, dockY, dockW, dockH)
+
+        // Prominent Studio Official Website Hero Banner right in the bottom-left card
+        let officialSiteHero = AboutWebsiteHeroButton(
+            title: L("宇数官网", ja: "Yushu 公式サイト", en: "Official Website"),
+            urlDisplay: "yushu.ing",
+            ctaText: L("访问官网 ↗", ja: "開く ↗", en: "Visit ↗"),
+            logo: FeedbackAssetLoader.bundledImage(named: "icon-studio-yushu", ext: "png"),
+            toolTip: L("打开宇数工作室官网：https://yushu.ing", ja: "Yushu Studio 公式サイトを開く：https://yushu.ing", en: "Open Yushu Studio Official Website: https://yushu.ing")
+        ) { [weak self] in
+            self?.openExternalURL(LocalSystemInspector.studioWebsiteURL)
+        }
+        authorCard.place(officialSiteHero, 10, 151, leftW - 20, 44)
+
+        // Right Card: Project Website (Highlighted), GitHub Homepage, Studio Open-Source Hub, Updates & Email
+        let rightW: CGFloat = 274
+        let linksCard = FeedbackCardView(cornerRadius: 14, tone: .neutral)
+        body.place(linksCard, 322, 54, rightW, cardH)
+
+        linksCard.addText(
+            L("项目主页与更多", ja: "プロジェクト・リンク", en: "Project & Links"),
+            13, 9, rightW - 26, 15,
+            size: 10.5, weight: .semibold, secondary: true, alignment: .left
+        )
+
+        let rowW: CGFloat = rightW - 20
+        let rowH: CGFloat = 31
+        let rowGap: CGFloat = 3
+        var rowY: CGFloat = 28
+
+        let webSiteRow = AboutLinkRowButton(
+            title: L("项目网站", ja: "公式ガイド", en: "Web Guide"),
+            meta: "yushu-ing.github.io ↗",
+            symbol: "globe",
+            symbolTint: .systemBlue,
+            highlighted: true,
+            toolTip: LocalSystemInspector.localizedWebGuideURL
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.localizedWebGuideURL)
+        }
+        linksCard.place(webSiteRow, 10, rowY, rowW, rowH)
+        rowY += rowH + rowGap
+
+        let repoRow = AboutLinkRowButton(
+            title: L("项目主页", ja: "GitHub", en: "GitHub Repo"),
+            meta: "MacOverseas ↗",
+            symbol: "chevron.left.forwardslash.chevron.right",
+            symbolTint: .labelColor,
+            toolTip: LocalSystemInspector.projectHomeURL
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.projectHomeURL)
+        }
+        linksCard.place(repoRow, 10, rowY, rowW, rowH)
+        rowY += rowH + rowGap
+
+        let studioOrgRow = AboutLinkRowButton(
+            title: L("全部开源作品", ja: "OSS 一覧", en: "All Projects"),
+            meta: "yushu-ing ↗",
+            symbol: "square.grid.2x2.fill",
+            symbolTint: .systemIndigo,
+            toolTip: LocalSystemInspector.studioOrgURL
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.studioOrgURL)
+        }
+        linksCard.place(studioOrgRow, 10, rowY, rowW, rowH)
+        rowY += rowH + rowGap
+
+        let updateMeta: String = {
+            if let newVer = updater.headerPillVersion {
+                return L("新版本 v\(newVer)", ja: "新着 v\(newVer)", en: "New v\(newVer)")
+            }
+            return L("v\(updater.currentVersion) · 检查", ja: "v\(updater.currentVersion) · 確認", en: "v\(updater.currentVersion) · Check")
+        }()
+        let updateRow = AboutLinkRowButton(
+            title: L("检查新版本", ja: "更新確認", en: "Updates"),
+            meta: updateMeta,
+            symbol: "arrow.down.circle.fill",
+            symbolTint: .systemGreen,
+            toolTip: L("检查 GitHub Releases 最新版本 (⌘U)", ja: "GitHub Releases の最新版を確認 (⌘U)", en: "Check GitHub Releases for updates (⌘U)")
+        ) { [weak self] _ in
+            guard let self else { return }
+            let shouldCheck: Bool
+            switch self.updater.state {
+            case .available, .readyToInstall, .downloading, .installing: shouldCheck = false
+            default: shouldCheck = true
+            }
+            self.openUpdateModal(triggerCheck: shouldCheck)
+        }
+        linksCard.place(updateRow, 10, rowY, rowW, rowH)
+        rowY += rowH + rowGap
+
+        let emailRow = AboutLinkRowButton(
+            title: L("反馈邮箱", ja: "メール", en: "Email"),
+            meta: LocalSystemInspector.authorFeedbackEmail,
+            symbol: "envelope.fill",
+            symbolTint: .systemOrange,
+            toolTip: L("点击复制联系邮箱：\(LocalSystemInspector.authorFeedbackEmail)", ja: "クリックしてメールアドレスをコピー：\(LocalSystemInspector.authorFeedbackEmail)", en: "Click to copy email: \(LocalSystemInspector.authorFeedbackEmail)")
+        ) { [weak self] row in
+            guard let self else { return }
+            if self.copyToPasteboard(LocalSystemInspector.authorFeedbackEmail) {
+                row.flashMeta(copiedShort)
+                FloatingPasteHUD.shared.show(
+                    message: L("已复制反馈邮箱：\(LocalSystemInspector.authorFeedbackEmail)", ja: "メールアドレスをコピーしました：\(LocalSystemInspector.authorFeedbackEmail)", en: "Copied email: \(LocalSystemInspector.authorFeedbackEmail)"),
+                    symbol: "envelope.badge.fill",
+                    tint: .systemGreen
+                )
+            }
+        }
+        linksCard.place(emailRow, 10, rowY, rowW, rowH)
+
+        // Full-Width Warm Amber Support Banner: Studio's Official Self-Operated Shop (shop.xiaoyu.ing)
+        let shopBanner = AboutShopBannerButton(
+            title: L("宇数小店", ja: "Yushu ショップ", en: "Yushu Shop"),
+            tagText: L("工作室自营 · 支持我们", ja: "公式ショップ · 応援", en: "Official Shop · Support Us"),
+            domainDisplay: "shop.xiaoyu.ing",
+            subtitle: L(
+                "一站式 AI 周边与实用服务，点开看看 · 你的支持助力软件持续免费维护",
+                ja: "各種 AI 関連サービスを展開中 · ご利用が無料公開・開発の支えになります",
+                en: "Curated AI services & perks · Click to explore & support free updates"
+            ),
+            ctaText: L("逛逛小店 ↗", ja: "ショップへ ↗", en: "Visit Shop ↗"),
+            toolTip: L(
+                "打开宇数工作室自营小店：https://shop.xiaoyu.ing（精选 AI 实用服务，支持软件持续免费维护）",
+                ja: "Yushu Studio 公式ショップを開く：https://shop.xiaoyu.ing",
+                en: "Open Yushu Studio Official Shop: https://shop.xiaoyu.ing"
+            )
+        ) { [weak self] in
+            self?.openExternalURL(LocalSystemInspector.studioShopURL)
+        }
+        body.place(shopBanner, 20, 267, modalW - 40, 52)
+
+        // Bottom Open-Source Credits & Star CTA Strip
+        body.addText(
+            L(
+                "开源致谢：enableMacosAI (SkyBlue997, Apache-2.0) · 配套 MacGPS\n© 2026 宇数工作室 · 济南宇数文化传播有限公司 · GPL-3.0 开源",
+                ja: "OSS謝辞：enableMacosAI (SkyBlue997, Apache-2.0) · 連携 MacGPS\n© 2026 Yushu Studio · Jinan Yushu Cultural Communication Co., Ltd.",
+                en: "Credits: enableMacosAI (SkyBlue997, Apache-2.0) · MacGPS Companion\n© 2026 Yushu Studio · Jinan Yushu Cultural Communication Co., Ltd."
+            ),
+            20, 327, 420, 32,
+            size: 10, secondary: true, alignment: .left
+        )
+
+        let starBtn = LaunchActionButton(L("给作者点 Star", ja: "Star で応援", en: "Star Repo"), symbol: "star.fill", primary: true) { [weak self] _ in
+            self?.openGitHubStarPage()
+        }
+        starBtn.font = .systemFont(ofSize: 12, weight: .semibold)
+        body.place(starBtn, modalW - 144, 328, 124, 30)
+    }
+
+    func showIdeaSubmissionModal(returnToStarContext: StarPromptContext = .manualSupport) {
+        guard !busyOperation && !updater.isBusyInstalling else { NSSound.beep(); return }
+        let modalW: CGFloat = 452
+        let modalH: CGFloat = 248
+        let body = presentPopover(width: modalW, height: modalH)
+
+        let iconPlate = NSView()
+        iconPlate.wantsLayer = true
+        iconPlate.layer?.cornerRadius = 11
+        iconPlate.layer?.cornerCurve = .continuous
+        iconPlate.layer?.backgroundColor = NSColor.systemPurple.withAlphaComponent(0.14).cgColor
+        iconPlate.layer?.borderWidth = 0.75
+        iconPlate.layer?.borderColor = NSColor.systemPurple.withAlphaComponent(0.32).cgColor
+        body.place(iconPlate, 20, 16, 36, 36)
+
+        let iconView = NSImageView()
+        iconView.image = NSImage(systemSymbolName: "lightbulb.max.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 18, weight: .semibold))
+        iconView.contentTintColor = .systemPurple
+        iconView.imageAlignment = .alignCenter
+        iconView.frame = NSRect(x: 4, y: 4, width: 28, height: 28)
+        iconPlate.addSubview(iconView)
+
+        body.addText(
+            L("提交新软件想法 / 需求", ja: "新アプリ・機能のアイデア提案", en: "Submit a Software Idea"),
+            66, 16, modalW - 118, 20,
+            size: 15.5, weight: .bold, alignment: .left
+        )
+        body.addText(
+            L(
+                "有其他想做的工具、脑洞或定制需求？欢迎发邮件告诉我们。",
+                ja: "作ってほしいツールやアイデアがあれば、メールでお聞かせください。",
+                en: "Have a tool idea or request? Email us—great ideas get prioritized."
+            ),
+            66, 38, modalW - 92, 30,
+            size: 11, secondary: true, alignment: .left
+        )
+
+        let cardW: CGFloat = modalW - 40
+        let card = FeedbackCardView(cornerRadius: 13, tone: .neutral)
+        body.place(card, 20, 74, cardW, 104)
+
+        let mailIcon = NSImageView()
+        mailIcon.image = NSImage(systemSymbolName: "envelope.badge.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 15, weight: .semibold))
+        mailIcon.contentTintColor = .systemPurple
+        mailIcon.imageAlignment = .alignCenter
+        card.place(mailIcon, 14, 13, 22, 22)
+
+        let emailLabel = card.addText(
+            LocalSystemInspector.ideaSubmissionEmail,
+            42, 14, cardW - 122, 20,
+            size: 13.5, weight: .semibold, alignment: .left
+        )
+        emailLabel.font = .monospacedSystemFont(ofSize: 13.5, weight: .semibold)
+        emailLabel.isSelectable = true
+
+        let recPill = GlassBadgePill(
+            text: L("推荐邮件", ja: "メール推奨", en: "Email"),
+            tint: .systemPurple,
+            fontSize: 10
+        )
+        let recW = max(56, ceil(recPill.fittingSize.width) + 4)
+        card.place(recPill, cardW - recW - 14, 14, recW, 20)
+
+        let sep = NSView()
+        sep.wantsLayer = true
+        sep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
+        card.place(sep, 14, 45, cardW - 28, 0.5)
+
+        card.addText(
+            L(
+                "邮件里简单写清：想解决什么痛点、期望平台（macOS / iOS / Web 等）和核心想法即可，无需复杂文档。",
+                ja: "解決したい課題・希望プラットフォーム（macOS / iOS / Web 等）・簡単なイメージを添えてお送りください。",
+                en: "Briefly share the problem to solve, target platform (macOS / iOS / Web), and your core idea—no formal spec needed."
+            ),
+            14, 54, cardW - 28, 38,
+            size: 11, secondary: true, alignment: .left
+        )
+
+        let backBtn = LaunchActionButton(L("返回", ja: "戻る", en: "Back"), symbol: "chevron.left") { [weak self] _ in
+            self?.showStarSupportModal(context: returnToStarContext)
+        }
+        backBtn.font = .systemFont(ofSize: 12, weight: .medium)
+        body.place(backBtn, 20, 198, 92, 32)
+
+        let copyBtn = LaunchActionButton(L("复制邮箱", ja: "メールコピー", en: "Copy Email"), symbol: "doc.on.doc") { [weak self] _ in
+            guard let self else { return }
+            if self.copyToPasteboard(LocalSystemInspector.ideaSubmissionEmail) {
+                FloatingPasteHUD.shared.show(
+                    message: L(
+                        "已复制投递邮箱：\(LocalSystemInspector.ideaSubmissionEmail)，打开任意邮箱发送即可",
+                        ja: "提案用メールアドレスをコピーしました：\(LocalSystemInspector.ideaSubmissionEmail)",
+                        en: "Copied idea email: \(LocalSystemInspector.ideaSubmissionEmail)"
+                    ),
+                    symbol: "envelope.badge.fill",
+                    tint: .systemGreen
+                )
+            }
+        }
+        copyBtn.font = .systemFont(ofSize: 12, weight: .medium)
+        body.place(copyBtn, 120, 198, 138, 32)
+
+        let sendBtn = LaunchActionButton(L("打开邮件发送", ja: "メールで送る", en: "Send via Mail"), symbol: "paperplane.fill", primary: true) { [weak self] _ in
+            guard let self else { return }
+            if let mailto = LocalSystemInspector.ideaSubmissionMailtoURL() {
+                self.openExternalURL(mailto.absoluteString)
+            } else {
+                self.openExternalURL("mailto:\(LocalSystemInspector.ideaSubmissionEmail)")
+            }
+        }
+        sendBtn.font = .systemFont(ofSize: 12, weight: .semibold)
+        body.place(sendBtn, 266, 198, 166, 32)
     }
 
     private func performDestination(_ dest: LaunchNextAction.Destination, for scenario: ScenarioID) {
@@ -4195,6 +4946,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func openExternalURL(_ string: String) {
+        #if LAUNCHPAD_TEST
+        lastOpenedExternalURL = string
+        return
+        #else
         guard let url = URL(string: string), NSWorkspace.shared.open(url) else {
             recheckOnReturn = nil
             recheckQwenBridgeOnReturn = false
@@ -4206,6 +4961,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             )
             return
         }
+        #endif
     }
 
     private static func kickstartUserServices(_ labels: [String]) -> Int {
@@ -4258,6 +5014,598 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     ? L("已刷新 \(count) 项 Siri / PCC 服务（5 分钟内请勿重复点击）。", ja: "\(count) 件の Siri / PCC サービスを再起動しました（5 分以内の連続実行はお控えください）。", en: "Refreshed \(count) Siri / PCC service(s) (avoid repeating within 5 minutes).")
                     : L("本机暂未找到可刷新的 PCC 服务。", ja: "再起動可能な PCC サービスが見つかりませんでした。", en: "No refreshable PCC services were found on this Mac.")
                 self.showNotice(title: L("PCC 服务刷新完成", ja: "PCC サービス更新完了", en: "PCC Refresh Complete"), details: msg, glyph: "checkmark.circle.fill", tint: .systemGreen)
+            }
+        }
+    }
+
+    // MARK: - Auto-Update Status Row & Liquid Glass Update Modal
+
+    private func pillMetrics(title: String, font: NSFont, iconWidth: CGFloat, minW: CGFloat, maxW: CGFloat) -> CGFloat {
+        let textW = ceil((title as NSString).size(withAttributes: [.font: font]).width)
+        return min(maxW, max(minW, textW + iconWidth + 28))
+    }
+
+    private func updatePillAppearance(compact: Bool) -> (title: String, symbol: String, tint: NSColor, tooltip: String) {
+        if updater.isReadyToRestart, let ver = updater.headerPillVersion {
+            let title = compact
+                ? L("重启更新", ja: "再起動更新", en: "Restart")
+                : L("重启更新 v\(ver)", ja: "再起動 v\(ver)", en: "Restart v\(ver)")
+            let tip = L(
+                "v\(ver) 已下载并校验通过，点击立即重启安装",
+                ja: "v\(ver) の検証が完了しました。クリックして再起動・適用します",
+                en: "v\(ver) verified and ready — click to restart and install"
+            )
+            return (title, "arrow.clockwise.circle.fill", .systemGreen, tip)
+        }
+        let ver = updater.headerPillVersion ?? ""
+        let title = compact
+            ? "v\(ver)"
+            : L("新版本 v\(ver)", ja: "新着 v\(ver)", en: "Update v\(ver)")
+        let tip = L(
+            "发现新版本 v\(ver)（当前 v\(updater.currentVersion)），点击查看更新说明并一键更新 (⌘U)",
+            ja: "新バージョン v\(ver) が利用可能です（現在 v\(updater.currentVersion)）。クリックして確認・更新 (⌘U)",
+            en: "Version v\(ver) is available (current v\(updater.currentVersion)). Click to review & update (⌘U)"
+        )
+        return (title, "arrow.down.circle.fill", .systemBlue, tip)
+    }
+
+    private func computeStatusBadgeMaxWidth(showRouteGuide: Bool, showUpdatePill: Bool) -> CGFloat {
+        let rightLimit: CGFloat = 424
+        let leftOrigin: CGFloat = 28
+        let gap: CGFloat = 6
+        var reserved: CGFloat = 0
+        if showRouteGuide {
+            let guideFont = routeGuideButton?.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+            let guideTitle = L("路线怎么选？", ja: "ルート比較", en: "Compare Routes")
+            reserved += pillMetrics(title: guideTitle, font: guideFont, iconWidth: 14, minW: 84, maxW: 136) + gap
+        }
+        if showUpdatePill {
+            let pillFont = updatePillButton?.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+            let info = updatePillAppearance(compact: showRouteGuide)
+            reserved += pillMetrics(title: info.title, font: pillFont, iconWidth: 14, minW: 60, maxW: 122) + gap
+        }
+        return min(250, max(110, rightLimit - leftOrigin - reserved))
+    }
+
+    private func layoutStatusRow() {
+        guard statusBadge != nil, routeGuideButton != nil, updatePillButton != nil else { return }
+        let showRouteGuide = !checking && (state?.shouldOfferAIRouteGuide == true)
+        let showUpdatePill = updater.shouldShowHeaderPill
+
+        let rightLimit: CGFloat = 424
+        let gap: CGFloat = 6
+        var cursorX = 28 + lastStatusBadgeWidth
+
+        routeGuideButton.isHidden = !showRouteGuide
+        routeGuideButton.isEnabled = overlay == nil && showRouteGuide
+        if showRouteGuide {
+            let guideTitle = L("路线怎么选？", ja: "ルート比較", en: "Compare Routes")
+            let guideFont = routeGuideButton.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+            let iconW = routeGuideButton.image?.size.width ?? 14
+            let guideW = pillMetrics(title: guideTitle, font: guideFont, iconWidth: iconW, minW: 84, maxW: 136)
+            let maxXAllowed: CGFloat
+            if showUpdatePill {
+                let info = updatePillAppearance(compact: true)
+                let updFont = updatePillButton.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+                let updW = pillMetrics(title: info.title, font: updFont, iconWidth: 14, minW: 60, maxW: 108)
+                maxXAllowed = rightLimit - updW - gap
+            } else {
+                maxXAllowed = rightLimit
+            }
+            let guideX = min(maxXAllowed - guideW, cursorX + gap)
+            routeGuideButton.frame = NSRect(x: guideX.rounded(), y: 80, width: guideW.rounded(), height: 20)
+            cursorX = routeGuideButton.frame.maxX
+        }
+
+        let wasHidden = updatePillButton.isHidden
+        updatePillButton.isHidden = !showUpdatePill
+        updatePillButton.isEnabled = overlay == nil && showUpdatePill
+        if showUpdatePill {
+            let info = updatePillAppearance(compact: showRouteGuide)
+            updatePillButton.updateAppearance(title: info.title, symbol: info.symbol, symbolTint: info.tint)
+            updatePillButton.toolTip = info.tooltip
+            let updFont = updatePillButton.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+            let iconW = updatePillButton.image?.size.width ?? 14
+            let updW = pillMetrics(title: info.title, font: updFont, iconWidth: iconW, minW: 60, maxW: 122)
+            let updX = min(rightLimit - updW, cursorX + gap)
+            updatePillButton.frame = NSRect(x: updX.rounded(), y: 80, width: updW.rounded(), height: 20)
+            if wasHidden {
+                GlassMotion.enter(updatePillButton, scale: 0.96, drop: 3)
+            }
+        }
+    }
+
+    private func handleUpdateStateChanged() {
+        if let state, !checking {
+            let badgeTint: NSColor = (state.snapshot.probes.pepGcc == "CN" || state.snapshot.probes.pepGcc == nil)
+                ? .systemOrange
+                : (state.snapshot.regionClass.isChinaMainland ? .controlAccentColor : .systemGreen)
+            let upperW = computeStatusBadgeMaxWidth(
+                showRouteGuide: state.shouldOfferAIRouteGuide,
+                showUpdatePill: updater.shouldShowHeaderPill
+            )
+            lastStatusBadgeWidth = statusBadge?.update(text: state.compactStatusChipText, tint: badgeTint, width: 110...upperW) ?? lastStatusBadgeWidth
+        }
+        layoutStatusRow()
+        if updateModalActive {
+            renderUpdateModal()
+        }
+    }
+
+    func openUpdateModal(triggerCheck: Bool) {
+        guard !busyOperation && !updater.isBusyInstalling else { NSSound.beep(); return }
+        if triggerCheck || updater.state == .idle {
+            switch updater.state {
+            case .checking, .downloading, .installing:
+                break
+            default:
+                updater.checkForUpdates(silent: false)
+            }
+        }
+        updateModalActive = true
+        renderUpdateModal()
+    }
+
+    private func currentUpdateStuckReason() -> AppUpdateStuckReason? {
+        #if LAUNCHPAD_TEST
+        if let override = testStuckReasonOverride { return override }
+        return nil
+        #else
+        return AppBundleUpdater.stuckReason(for: AppBundleUpdater.currentBundleURL())
+        #endif
+    }
+
+    private func formatByteCount(_ bytes: Int64) -> String {
+        guard bytes > 0 else { return "" }
+        let mb = Double(bytes) / (1024.0 * 1024.0)
+        if mb >= 1.0 {
+            return String(format: "%.1f MB", mb)
+        }
+        let kb = max(1.0, Double(bytes) / 1024.0)
+        return String(format: "%.0f KB", kb)
+    }
+
+    private func formatDownloadDetail(step: AppUpdateStep, done: Int64, total: Int64, speed: Double) -> String {
+        switch step {
+        case .verifyingChecksum:
+            return L("正在核对 GitHub 官方 SHA-256 校验值…", ja: "GitHub 公式 SHA-256 を検証中…", en: "Checking official GitHub SHA-256 checksum…")
+        case .unpackingAndVerifying:
+            return L("正在解压 .zip 并验证签名与完整性…", ja: "アーカイブを展開しコード署名を検証中…", en: "Unpacking archive & verifying code signature…")
+        case .switchingToAPIRoute:
+            return L("保留已下载进度，通过 api.github.com 续传…", ja: "取得済みデータを保持し api.github.com で再開中…", en: "Resuming existing bytes via api.github.com…")
+        case .retrying, .downloading:
+            var parts: [String] = []
+            if total > 0 {
+                let pct = min(100, Int((Double(done) * 100.0 / Double(total)).rounded()))
+                parts.append("\(pct)%")
+                parts.append("\(formatByteCount(done)) / \(formatByteCount(total))")
+            } else if done > 0 {
+                parts.append(formatByteCount(done))
+            }
+            if speed >= 1024 {
+                parts.append("\(formatByteCount(Int64(speed)))/s")
+            }
+            return parts.isEmpty ? L("正在建立加密连接…", ja: "HTTPS 接続を確立中…", en: "Establishing HTTPS connection…") : parts.joined(separator: " · ")
+        }
+    }
+
+    private func renderKindKey(for updateState: AppUpdateState) -> String {
+        switch updateState {
+        case .idle, .checking: return "checking"
+        case .upToDate(let v, _): return "upToDate:\(v)"
+        case .available(let r): return "available:\(r.version):\(r.checksumTrustedByGitHub):\(currentUpdateStuckReason().map { "\($0)" } ?? "ok")"
+        case .downloading(let r, _, _, _, _): return "downloading:\(r.version)"
+        case .readyToInstall(let r, _, _): return "ready:\(r.version)"
+        case .installing(let r): return "installing:\(r.version)"
+        case .failed(let msg, let r, let m, let rd): return "failed:\(msg):\(r?.version ?? ""):\(m ?? ""):\(rd)"
+        }
+    }
+
+    private func renderUpdateModal() {
+        let curState = updater.state
+        let kindKey = renderKindKey(for: curState)
+
+        // Smooth in-place progress bar update during active download (zero overlay flicker)
+        if case .downloading(_, let step, let done, let total, let speed) = curState,
+           updateModalActive,
+           updateModalRenderedKind == kindKey,
+           let bar = updateProgressBar,
+           let stepLbl = updateProgressStepLabel,
+           let detailLbl = updateProgressDetailLabel {
+            stepLbl.stringValue = step.localizedLabel
+            detailLbl.stringValue = formatDownloadDetail(step: step, done: done, total: total, speed: speed)
+            if case .downloading = step, total > 0 {
+                if bar.isIndeterminate {
+                    bar.stopAnimation(nil)
+                    bar.isIndeterminate = false
+                }
+                bar.maxValue = Double(total)
+                bar.doubleValue = Double(min(done, total))
+            } else if !bar.isIndeterminate {
+                bar.isIndeterminate = true
+                bar.startAnimation(nil)
+            }
+            return
+        }
+
+        let mirrorActive = !updater.mirrorPrefix.isEmpty
+        let mirrorBtnTitle = mirrorActive
+            ? L("镜像已启用", ja: "ミラー有効", en: "Mirror On")
+            : L("加速镜像", ja: "ミラー設定", en: "Mirror")
+
+        func attachAutoCheckAndMirrorRow(in body: FlippedView, y: CGFloat, modalW: CGFloat, includeSkipFor release: AppUpdateRelease? = nil) {
+            let checkBox = ClosureCheckBox(
+                title: L("启动时自动检查更新", ja: "起動時に自動確認", en: "Check on launch"),
+                on: updater.autoCheckEnabled
+            )
+            checkBox.onToggle = { [weak self] on in
+                self?.updater.autoCheckEnabled = on
+            }
+            body.place(checkBox, 22, y + 2, 186, 20)
+
+            var rightX = modalW - 22
+            if let release {
+                let skipTitle = L("忽略此版本", ja: "スキップ", en: "Skip Version")
+                let skipW: CGFloat = AppLanguageManager.current == .en ? 92 : 84
+                let skipBtn = ClosureSmallButton(title: skipTitle) { [weak self] in
+                    self?.updater.skipCurrentAvailableVersion()
+                    self?.dismissOverlay()
+                }
+                skipBtn.toolTip = L("不再在主界面顶部提醒 v\(release.version)", ja: "v\(release.version) の通知バッジを非表示にします", en: "Hide header update pill for v\(release.version)")
+                rightX -= skipW
+                body.place(skipBtn, rightX, y, skipW, 24)
+                rightX -= 8
+            }
+
+            let mirrorW: CGFloat = mirrorActive ? 98 : 88
+            let mirrorBtn = ClosureSmallButton(
+                title: mirrorBtnTitle,
+                symbol: mirrorActive ? "checkmark.circle.fill" : "network",
+                toolTip: L("可选：配置自备 https:// GitHub 加速镜像前缀（留空直连）", ja: "任意：カスタム https:// GitHub ミラーを設定（空欄で直結）", en: "Optional: configure a custom https:// GitHub mirror prefix")
+            ) { [weak self] in
+                self?.showUpdateMirrorModal()
+            }
+            rightX -= mirrorW
+            body.place(mirrorBtn, rightX, y, mirrorW, 24)
+        }
+
+        let modalW: CGFloat = 468
+        switch curState {
+        case .idle, .checking:
+            let body = presentPopover(width: modalW, height: 214)
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+            let emblem = NSImageView()
+            emblem.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 36, weight: .medium))
+            emblem.contentTintColor = .controlAccentColor
+            body.place(emblem, (modalW - 44) / 2, 24, 44, 44)
+            GlassMotion.breathe(emblem.layer, active: true)
+            body.addText(L("正在检查新版本…", ja: "アップデートを確認中…", en: "Checking for Updates…"), 24, 78, modalW - 48, 24, size: 17, weight: .semibold)
+            body.addText(
+                L("当前版本 v\(updater.currentVersion) · 正在连接 GitHub Releases", ja: "現在 v\(updater.currentVersion) · GitHub Releases へ接続中", en: "Current v\(updater.currentVersion) · Checking GitHub Releases"),
+                24, 108, modalW - 48, 22, size: 12.5, secondary: true
+            )
+            body.place(LaunchActionButton(L("关闭", ja: "閉じる", en: "Close")) { [weak self] _ in
+                self?.dismissOverlay()
+            }, (modalW - 136) / 2, 158, 136, 34)
+
+        case .upToDate(let currentVer, _):
+            let body = presentPopover(width: modalW, height: 238)
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+            let emblem = NSImageView()
+            emblem.image = NSImage(systemSymbolName: "checkmark.seal.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 36, weight: .medium))
+            emblem.contentTintColor = .systemGreen
+            body.place(emblem, (modalW - 44) / 2, 20, 44, 44)
+            body.addText(
+                L("已是最新版本 v\(currentVer)", ja: "最新バージョンです（v\(currentVer)）", en: "You're Up to Date (v\(currentVer))"),
+                22, 72, modalW - 44, 24, size: 17, weight: .semibold
+            )
+            body.addText(
+                L("当前已运行 GitHub 最新正式版，所有配置与还原备份均完好。", ja: "GitHub の最新リリースを使用中です。", en: "Running the latest official GitHub release."),
+                22, 102, modalW - 44, 24, size: 12.5, secondary: true
+            )
+            attachAutoCheckAndMirrorRow(in: body, y: 144, modalW: modalW)
+            body.place(LaunchActionButton(L("重新检查", ja: "再確認", en: "Check Again")) { [weak self] _ in
+                self?.updater.checkForUpdates(silent: false)
+            }, 34, 184, 190, 34)
+            body.place(LaunchActionButton(L("好的", ja: "OK", en: "OK"), primary: true) { [weak self] _ in
+                self?.dismissOverlay()
+            }, 244, 184, 190, 34)
+
+        case .available(let release):
+            let stuck = currentUpdateStuckReason()
+            let body = presentPopover(width: modalW, height: 336)
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+
+            let emblem = NSImageView()
+            emblem.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 32, weight: .semibold))
+            emblem.contentTintColor = .systemBlue
+            body.place(emblem, 20, 16, 40, 40)
+
+            body.addText(
+                L("发现新版本 v\(release.version)", ja: "新バージョン v\(release.version)", en: "Update Available · v\(release.version)"),
+                68, 15, modalW - 104, 24, size: 17, weight: .bold, alignment: .left
+            )
+            var metaParts = ["v\(updater.currentVersion) → v\(release.version)"]
+            if let sz = release.zipAsset?.size, sz > 0 { metaParts.append(formatByteCount(sz)) }
+            if release.checksumTrustedByGitHub {
+                metaParts.append(L("SHA-256 校验", ja: "SHA-256 検証", en: "SHA-256 Verified"))
+            } else {
+                metaParts.append(L("经镜像探测", ja: "ミラー検出", en: "Mirror Discovery"))
+            }
+            let subLbl = body.addText(metaParts.joined(separator: " · "), 68, 40, modalW - 92, 18, size: 11.5, secondary: true, alignment: .left)
+            subLbl.lineBreakMode = .byTruncatingTail
+            subLbl.maximumNumberOfLines = 1
+
+            if let stuck {
+                let warnCard = FeedbackCardView(cornerRadius: 12, tone: .neutral)
+                body.place(warnCard, 20, 68, modalW - 40, 74)
+                let warnText = NSTextField(wrappingLabelWithString: stuck.localizedGuidance)
+                warnText.font = .systemFont(ofSize: 11.5, weight: .medium)
+                warnText.textColor = .systemOrange
+                warnText.isSelectable = false
+                warnCard.place(warnText, 12, 10, modalW - 64, 54)
+
+                let scroll = body.place(NSScrollView(), 20, 150, modalW - 40, 78)
+                let tv = makeDocumentTextView(in: scroll)
+                tv.font = .systemFont(ofSize: 11.5)
+                tv.string = release.notes.isEmpty
+                    ? L("点击下方前往发布页下载新版 DMG，拖入「应用程序」文件夹即可自动更新。", ja: "リリースページから最新版 DMG をダウンロードし、「アプリケーション」へ配置してください。", en: "Download the latest DMG from GitHub and move it to /Applications.")
+                    : release.notes
+            } else if !release.checksumTrustedByGitHub {
+                let warnCard = FeedbackCardView(cornerRadius: 12, tone: .neutral)
+                body.place(warnCard, 20, 68, modalW - 40, 160)
+                let warnText = NSTextField(wrappingLabelWithString: AppUpdateError.untrustedMirrorOnly.localizedDescription)
+                warnText.font = .systemFont(ofSize: 12, weight: .regular)
+                warnText.textColor = .systemOrange
+                warnText.isSelectable = false
+                warnCard.place(warnText, 14, 16, modalW - 68, 128)
+            } else {
+                let scroll = body.place(NSScrollView(), 20, 68, modalW - 40, 160)
+                scroll.wantsLayer = true
+                scroll.layer?.cornerRadius = 10
+                scroll.layer?.cornerCurve = .continuous
+                let tv = makeDocumentTextView(in: scroll)
+                tv.font = .systemFont(ofSize: 12)
+                tv.string = release.notes.isEmpty
+                    ? L("本次版本包含功能改进与问题修复，已完成 SHA-256 发布校验。", ja: "このリリースには機能改善と不具合修正が含まれています。", en: "This release includes improvements and bug fixes.")
+                    : release.notes
+            }
+
+            attachAutoCheckAndMirrorRow(in: body, y: 238, modalW: modalW, includeSkipFor: release)
+
+            if let stuck {
+                if stuck == .translocated || stuck == .readOnlyVolume {
+                    body.place(LaunchActionButton(L("打开「应用程序」", ja: "アプリフォルダを開く", en: "Open Applications"), symbol: "folder") { [weak self] _ in
+                        self?.openExternalURL("file:///Applications")
+                    }, 22, 280, 198, 34)
+                    body.place(LaunchActionButton(L("前往发布页下载", ja: "リリースページを開く", en: "Open Release Page"), symbol: "safari", primary: true) { [weak self] _ in
+                        self?.openExternalURL(release.releasePageURL)
+                        self?.dismissOverlay()
+                    }, 232, 280, 214, 34)
+                } else {
+                    body.place(LaunchActionButton(L("关闭", ja: "閉じる", en: "Close")) { [weak self] _ in
+                        self?.dismissOverlay()
+                    }, 22, 280, 198, 34)
+                    body.place(LaunchActionButton(L("前往发布页下载", ja: "リリースページを開く", en: "Open Release Page"), symbol: "safari", primary: true) { [weak self] _ in
+                        self?.openExternalURL(release.releasePageURL)
+                        self?.dismissOverlay()
+                    }, 232, 280, 214, 34)
+                }
+            } else if !release.checksumTrustedByGitHub {
+                body.place(LaunchActionButton(L("前往发布页下载", ja: "リリースページを開く", en: "Open Release Page"), symbol: "safari") { [weak self] _ in
+                    self?.openExternalURL(release.releasePageURL)
+                    self?.dismissOverlay()
+                }, 22, 280, 200, 34)
+                body.place(LaunchActionButton(L("直连 GitHub 重试", ja: "GitHub 直結で再試行", en: "Retry Direct"), symbol: "arrow.clockwise", primary: true) { [weak self] _ in
+                    self?.updater.checkForUpdates(silent: false, bypassMirror: true)
+                }, 234, 280, 212, 34)
+            } else {
+                body.place(LaunchActionButton(L("浏览器下载", ja: "ブラウザで開く", en: "Release Page"), symbol: "safari") { [weak self] _ in
+                    self?.openExternalURL(release.releasePageURL)
+                    self?.dismissOverlay()
+                }, 22, 280, 176, 34)
+                body.place(LaunchActionButton(L("立即下载并更新", ja: "ダウンロードして更新", en: "Download & Update"), symbol: "arrow.down.circle.fill", primary: true) { [weak self] _ in
+                    self?.updater.startDownloadAndStage(release: release)
+                }, 210, 280, 236, 34)
+            }
+
+        case .downloading(let release, let step, let done, let total, let speed):
+            let body = presentPopover(width: modalW, height: 224, allowDismiss: false)
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+
+            let emblem = NSImageView()
+            emblem.image = NSImage(systemSymbolName: "arrow.down.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 32, weight: .semibold))
+            emblem.contentTintColor = .systemBlue
+            body.place(emblem, 20, 18, 40, 40)
+
+            body.addText(
+                L("正在更新至 v\(release.version)", ja: "v\(release.version) へ更新中", en: "Updating to v\(release.version)"),
+                68, 17, modalW - 92, 24, size: 17, weight: .bold, alignment: .left
+            )
+            let stepLbl = body.addText(step.localizedLabel, 68, 42, modalW - 92, 18, size: 12, secondary: true, alignment: .left)
+            stepLbl.lineBreakMode = .byTruncatingTail
+            stepLbl.maximumNumberOfLines = 1
+
+            let bar = NSProgressIndicator()
+            bar.style = .bar
+            bar.minValue = 0
+            if case .downloading = step, total > 0 {
+                bar.isIndeterminate = false
+                bar.maxValue = Double(total)
+                bar.doubleValue = Double(min(done, total))
+            } else {
+                bar.isIndeterminate = true
+                bar.startAnimation(nil)
+            }
+            body.place(bar, 24, 92, modalW - 48, 18)
+
+            let detailLbl = body.addText(
+                formatDownloadDetail(step: step, done: done, total: total, speed: speed),
+                24, 118, modalW - 48, 20, size: 11.5, secondary: true, alignment: .center
+            )
+            detailLbl.lineBreakMode = .byTruncatingTail
+            detailLbl.maximumNumberOfLines = 1
+
+            updateProgressBar = bar
+            updateProgressStepLabel = stepLbl
+            updateProgressDetailLabel = detailLbl
+
+            body.place(LaunchActionButton(L("取消下载", ja: "キャンセル", en: "Cancel")) { [weak self] _ in
+                self?.updater.cancelDownload()
+            }, (modalW - 148) / 2, 166, 148, 34)
+
+        case .readyToInstall(let release, _, _):
+            let body = presentPopover(width: modalW, height: 242)
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+
+            let emblem = NSImageView()
+            emblem.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 36, weight: .semibold))
+            emblem.contentTintColor = .systemGreen
+            body.place(emblem, (modalW - 44) / 2, 18, 44, 44)
+
+            body.addText(
+                L("v\(release.version) 已验证就绪", ja: "v\(release.version) の準備が完了", en: "v\(release.version) Ready to Install"),
+                22, 68, modalW - 44, 24, size: 17, weight: .bold
+            )
+            body.addText(
+                L(
+                    "已完成 SHA-256 完整性与代码签名校验。点击下方将原子替换并自动重启（现有设置与系统还原备份完整保留；选「稍后重启」也会在下次退出时自动更新）。",
+                    ja: "SHA-256 とコード署名検証が完了しました。下のボタンで自動置換して再起動します（設定やバックアップは保持されます）。",
+                    en: "SHA-256 & code signature verified. Click below to swap atomically and relaunch (settings & system backups preserved; choosing Later installs on quit)."
+                ),
+                24, 98, modalW - 48, 66, size: 12, secondary: true
+            )
+
+            body.place(LaunchActionButton(L("稍后重启", ja: "あとで再起動", en: "Later")) { [weak self] _ in
+                self?.dismissOverlay()
+            }, 24, 184, 188, 34)
+            body.place(LaunchActionButton(L("立即重启并更新", ja: "再起動して更新", en: "Restart & Update"), symbol: "arrow.clockwise.circle.fill", primary: true) { [weak self] _ in
+                self?.triggerInstallAndRestart()
+            }, 224, 184, 220, 34)
+
+        case .installing(let release):
+            showBusyModal(
+                title: L("正在安装 v\(release.version)…", ja: "v\(release.version) を適用中…", en: "Installing v\(release.version)…"),
+                detail: L("正在安全替换应用包并准备自动重新打开…", ja: "アプリを安全に置換し再起動を準備中…", en: "Replacing app bundle safely and preparing relaunch…")
+            )
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+
+        case .failed(let message, let release, _, let canRetryDirect):
+            let body = presentPopover(width: modalW, height: 266)
+            updateModalActive = true
+            updateModalRenderedKind = kindKey
+
+            let emblem = NSImageView()
+            emblem.image = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: nil)?
+                .withSymbolConfiguration(.init(pointSize: 34, weight: .medium))
+            emblem.contentTintColor = .systemOrange
+            body.place(emblem, (modalW - 44) / 2, 16, 44, 42)
+
+            body.addText(L("自动更新未完成", ja: "アップデートに失敗しました", en: "Update Failed"), 22, 62, modalW - 44, 24, size: 17, weight: .semibold)
+            body.addText(message, 24, 90, modalW - 48, 72, size: 12, secondary: true)
+
+            attachAutoCheckAndMirrorRow(in: body, y: 172, modalW: modalW)
+
+            let releaseURL = release?.releasePageURL ?? AppUpdateClient.releasesPageURL
+            body.place(LaunchActionButton(L("前往发布页", ja: "リリースページ", en: "Releases Page"), symbol: "safari") { [weak self] _ in
+                self?.openExternalURL(releaseURL)
+                self?.dismissOverlay()
+            }, 24, 212, 188, 34)
+
+            if canRetryDirect {
+                body.place(LaunchActionButton(L("直连 GitHub 重试", ja: "GitHub 直結で再試行", en: "Retry Direct"), symbol: "arrow.clockwise", primary: true) { [weak self] _ in
+                    guard let self else { return }
+                    if let release {
+                        self.updater.startDownloadAndStage(release: release, bypassMirror: true)
+                    } else {
+                        self.updater.checkForUpdates(silent: false, bypassMirror: true)
+                    }
+                }, 224, 212, 220, 34)
+            } else {
+                body.place(LaunchActionButton(L("重试", ja: "再試行", en: "Retry"), symbol: "arrow.clockwise", primary: true) { [weak self] _ in
+                    guard let self else { return }
+                    if let release {
+                        self.updater.startDownloadAndStage(release: release)
+                    } else {
+                        self.updater.checkForUpdates(silent: false)
+                    }
+                }, 224, 212, 220, 34)
+            }
+        }
+    }
+
+    private func showUpdateMirrorModal() {
+        let modalW: CGFloat = 468
+        let body = presentPopover(width: modalW, height: 228)
+        updateModalActive = false
+
+        body.addText(
+            L("配置 GitHub 加速镜像（可选）", ja: "GitHub ミラー設定（任意）", en: "Custom GitHub Mirror (Optional)"),
+            22, 18, modalW - 44, 24, size: 16.5, weight: .bold, alignment: .left
+        )
+        body.addText(
+            L(
+                "仅用于加速下载 GitHub 更新包，仍严格校验 GitHub 官方 SHA-256；留空即直连 GitHub。",
+                ja: "ダウンロード高速化のみに使用し、GitHub 公式 SHA-256 で厳格検証します。空欄で直結。",
+                en: "Used only to speed up GitHub archive downloads; GitHub's SHA-256 is still strictly verified. Leave blank for direct."
+            ),
+            22, 46, modalW - 44, 34, size: 11.5, secondary: true, alignment: .left
+        )
+
+        let field = NSTextField(string: updater.mirrorPrefix)
+        field.placeholderString = "https://mirror.example/"
+        field.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        field.bezelStyle = .roundedBezel
+        body.place(field, 22, 92, modalW - 44, 26)
+
+        let errorLbl = body.addText("", 22, 124, modalW - 44, 34, size: 11.5, alignment: .left)
+        errorLbl.textColor = .systemRed
+
+        body.place(LaunchActionButton(L("返回", ja: "戻る", en: "Back")) { [weak self] _ in
+            self?.openUpdateModal(triggerCheck: false)
+        }, 22, 174, 114, 34)
+        body.place(LaunchActionButton(L("恢复直连", ja: "直結に戻す", en: "Use Direct")) { [weak self] _ in
+            self?.updater.mirrorPrefix = ""
+            self?.openUpdateModal(triggerCheck: false)
+        }, 148, 174, 138, 34)
+        body.place(LaunchActionButton(L("保存", ja: "保存", en: "Save"), primary: true) { [weak self] _ in
+            guard let self else { return }
+            switch AppUpdateMirror.normalizeAndValidate(field.stringValue) {
+            case .success(let normalized):
+                self.updater.mirrorPrefix = normalized
+                self.openUpdateModal(triggerCheck: false)
+            case .failure(let err):
+                errorLbl.stringValue = err.localizedDescription
+            }
+        }, 298, 174, 148, 34)
+        window.makeFirstResponder(field)
+    }
+
+    private func triggerInstallAndRestart() {
+        guard !busyOperation else { NSSound.beep(); return }
+        updater.installAndRestart { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success:
+                self.terminatingForUpdate = true
+                #if !LAUNCHPAD_TEST
+                NSApp.terminate(nil)
+                #endif
+            case .failure:
+                if !self.updateModalActive {
+                    self.openUpdateModal(triggerCheck: false)
+                }
             }
         }
     }

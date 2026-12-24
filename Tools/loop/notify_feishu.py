@@ -178,8 +178,8 @@ def send_smtp_email(cfg: dict[str, Any], title: str, body: str, level: str, loop
         f"{'=' * 48}\n\n"
         f"{body.strip()}\n\n"
         f"--\n"
-        f"Mac解锁助手（MacOverseas）分级半自动维护 Loop · {utc_now_iso()}\n"
-        f"说明：用户疑问已按授权即时回复并归档；代码修改（Draft PR）、PR 合并与公开发版仍等待你审批。\n"
+        f"Mac解锁助手（MacOverseas）分级全自动维护 Loop · {utc_now_iso()}\n"
+        f"说明：常规答疑与小/中 Bug 已按授权自动复现修复并合并发版；本邮件仅在重要/高危/外部 PR/异常事项时提醒你。\n"
     )
 
     body_html = markdown_to_html(body)
@@ -195,7 +195,7 @@ def send_smtp_email(cfg: dict[str, Any], title: str, body: str, level: str, loop
       {body_html}
     </div>
     <div style="padding:12px 22px;background:#F9FAFB;border-top:1px solid #E5E7EB;font-size:12px;color:#6B7280;">
-      Mac解锁助手（MacOverseas）分级半自动维护 Loop · {utc_now_iso()} · 疑问直回，代码/PR/发版等你确认
+      Mac解锁助手（MacOverseas）分级全自动维护 Loop · {utc_now_iso()} · 仅重要/高危/外部 PR/异常事项提醒
     </div>
   </div>
 </body>
@@ -245,7 +245,7 @@ def build_card(title: str, body: str, level: str, loop_name: str) -> dict[str, A
                 "elements": [
                     {
                         "tag": "plain_text",
-                        "content": f"MacOverseas 分级半自动维护 Loop · {utc_now_iso()} · 疑问直回，代码/PR/发版等你确认",
+                        "content": f"MacOverseas 分级全自动维护 Loop · {utc_now_iso()} · 仅重要/高危/外部 PR/异常事项提醒",
                     }
                 ],
             },

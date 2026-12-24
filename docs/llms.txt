@@ -6,7 +6,7 @@
 
 - **Repository:** https://github.com/yushu-ing/MacOverseas
 - **Web Guide & Online Diagnostic Analyzer:** https://yushu-ing.github.io/MacOverseas/
-- **Latest Release:** v1.3.4 (Universal 2 DMG / ZIP + SHA-256 checksums) — https://github.com/yushu-ing/MacOverseas/releases
+- **Latest Release:** v1.4.2 (Universal 2 DMG / ZIP + SHA-256 checksums) — https://github.com/yushu-ing/MacOverseas/releases
 - **Tech Stack:** 100% Native Swift + AppKit (`macOS 13+`, automatic Liquid Glass on `macOS 26+`), zero Electron/WebView overhead.
 - **License:** GNU GPL-3.0 (original code); bundled `enableMacosAI` component under Apache-2.0; credits `chuupiAye/macgps` and `SirilLM/siri-llm` (MIT).
 - **Privacy & Security Posture:**
@@ -17,8 +17,8 @@
 
 ## Core Problems Solved (8 Launchpad Scenarios)
 
-1. **Siri Any-Model Bridge / Siri 接入任意大模型 (Zero SIP, Apple Silicon + macOS 27.3+ China Qwen Track)**
-   - Connects macOS 27.3+ Siri & Writing Tools to **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic-compatible LLM** with real-time SSE streaming — **without disabling SIP**.
+1. **Siri Any-Model Bridge / Siri 接入任意大模型 (Zero SIP, Apple Silicon + macOS 27.3 `26C62` China Qwen Track; blocked on `27.3.1+`)**
+   - Connects macOS 27.3 (`26C62`) Siri & Writing Tools to **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic-compatible LLM** with real-time SSE streaming — **without disabling SIP** (note: `macOS 27.3.1 (26C91)+` enforces System Root TLS anchoring in `com.apple.anvil`, blocking local-CA bridging while SIP is enabled).
    - Includes **Instant Local Sign-In** (no China `+86` phone number or Qwen account needed; zero auth traffic sent to Alibaba) plus optional transparent passthrough for official `+86` Qwen login.
 2. **Apple Intelligence / 国行 Mac 解锁 Apple 智能 (Apple Silicon + macOS 15.1+, CN/JA UI 15.4+)**
    - Built-in `enableMacosAI` (`RegionSpoof.kext`) for China Mainland (`CH/A` → `LL/A`) Macs using narrow `csrutil enable --without kext` (not full SIP disable), plus overseas location lock, Apple Account check, and proxy TUN/PCC guidance. Overseas Macs do **not** touch SIP or install any kext.

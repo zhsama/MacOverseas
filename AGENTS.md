@@ -43,11 +43,12 @@
 
 以下任一文件或能力发生变更时，无论来源是社区 PR 还是自动修复，均自动标记为 **`HIGH-RISK`**，必须在 PR 标题与通知汇报中醒目置顶风险清单，严禁低估或绕过：
 
-- `Helper/**`（提权定位与 `countryd` 修改器）
+- `Helper/**`（提权定位与 `countryd` 修改器、千问桥接守护进程/TLS/CA/hosts）
 - `Vendor/enableMacosAI/**`（`RegionSpoof.kext`、加载脚本与 LaunchDaemon plist）
 - `Sources/BuiltInEngines.swift`（任何 `osascript` / `Authorization` / `sudo` / `/etc/hosts` / `/var/db` 操作）
-- `Entitlements.plist`、`Info.plist`、`build.sh`、`Tools/**`、`.github/**`、`Tests/**`（签名、SHA-256 固化校验、打包、CI 与会被 `build.sh` 在构建期直接执行的测试/脚本链路）
-- 隐私脱敏与外部探测端点逻辑（`Sources/NetworkProber.swift`、`Sources/AIHandoff.swift`）
+- `Sources/AppUpdater.swift`（应用内自动更新签名验证与原子替换核心）
+- `Entitlements.plist`、`Info.plist`（除确定性发版脚本生成的纯版本号递增外）、`build.sh`、`Tools/**`、`.github/**`、`AGENTS.md`、`LICENSE`；以及外部社区 PR 的 `Tests/**`（签名、SHA-256 固化校验、打包、CI、治理策略与外部不可信测试脚本链路）
+- 隐私脱敏与外部探测端点逻辑（`Sources/NetworkProber.swift` 非版本号逻辑、`Sources/AIHandoff.swift`）
 
 **宿主机保护与外部 PR 防 RCE 红线**：
 1. 自动化 Loop 在本地验证时，**严禁执行任何修改宿主机 `/var/db/locationd`、`/private/var/db/com.apple.countryd`、`/Library/Extensions`、`/Library/LaunchDaemons`、`/etc/hosts` 或改变 SIP 状态的操作**；所有系统级逻辑必须通过零 `sudo` 单元测试与静态安全审计验证。
@@ -76,24 +77,37 @@ SKIP_DMG_LAYOUT=1 bash Tools/package.sh /tmp/MacOverseas-pkg-verify
 
 ---
 
-## 5. 自动化 Loop 放权边界（当前阶段：分级半自动 · 疑问直回，代码与发版仍人工审批）
+## 5. 自动化 Loop 放权边界（当前阶段：分级全自动 v3 · 小/中 Bug 自动复现修合发版并同步主页下载图；仅重要问题发邮件）
 
-依据维护者书面授权（2026-12-20），Loop 1 与 Loop 2 实行 **「用户疑问即时回复、代码/PR/发版严格人工审批」** 的分级放权：
+> **架构注记（2026-12-23）**：原 Loop 2（X / `@yushubot` 社媒运营）已按维护者决策**独立迁出为工作室级「宇数DevRel · X 运营 Loop」（`~/.yushu/x-ops/`）**，不再隶属 `MacOverseas` 单一项目管理；本仓库保留 **Loop 1（GitHub Issues/PR & 公众号）** 与 **Loop 3（每日代码审计与三振升规）**，三条 Loop 统一遵循**「仅重要问题发邮件提醒」**静默运行准则。
 
-1. **已放权：用户疑问即时回复（GitHub Issue & X `@yushubot`）**：
-   - **GitHub Issues（Loop 1）**：遇到明确的用户使用疑问、兼容性咨询、排障求助或未复现 Bug 礼貌追问，在核实仓库代码/文档事实且确认该轮尚未回复后，可直接调用 `gh issue comment <num> -R yushu-ing/MacOverseas` 立即公开回复，并将回复全文与评论链接同步归档至本机 `~/.yushu/macoverseas-loop/drafts/github/` 与通知邮件。
-   - **X / Twitter（Loop 2，仅限官方机器人 `@yushubot`）**：遇到明确的用户疑问/咨询/故障追问，经 `Tools/loop/x_reply_guard.py begin-send` 两阶段发件箱硬校验与加锁（必须带真实 `@author`、严格 ≤ 280 加权字符含 `t.co` 规则、新号首月默认 6 条/日与 45～90 秒随机抖动冷却、防隐私路径泄漏、防中途掉线重复发送）后，由登录 `@yushubot` 的浏览器会话立即公开回复，核验送达后调用 `x_reply_guard.py record` 写入 `~/.yushu/xbot-mail/reply-history.jsonl` 并邮件同步；超出配额或遇验证暂停的待回项必须通过 `x_reply_guard.py queue-add` 进入持久化待发队列 `x-reply-queue.json`，供后续轮次续发。
-   - **防重 / 防风控 / 防绕过硬护栏**：
-     - 回复前必查历史记录与原帖最新评论，严禁重复回复；若维护者个人号（`@xiaoyuboi` / `Chuupiayi`）已完整答复则跳过。
-     - `@yushubot` 新号/Graduated Access 阶段单轮巡检最多直发 **2 条**、间隔 ≥ 30 秒，超出部分转草稿待后续轮次或人工发出。
-     - 一旦遇到 `x.com/account/access`、Cloudflare Turnstile、Arkose、CAPTCHA 或限流提示，**严禁点击/等待绕过或重试**，必须立刻停止 X 发送、落盘草稿并邮件通知维护者人工完成验证。
-     - 严禁调用 `opencli twitter reply/post/quote`，严禁使用任何非 `@yushubot` 账号发 X 回复；机场广告、商务合作、争议性纠纷或把握不准的边界判断一律降级为仅落盘草稿不自动回复。
-2. **仍严格禁止（必须人工审批）**：
-   - **严禁自动合并、关闭或公开评论 PR**（禁止 `gh pr merge`、`gh pr close`、`gh pr comment`）。
-   - **严禁自动关闭 Issue**（禁止 `gh issue close`，仅允许评论答疑）。
-   - **严禁自动推送 `main` 分支**（禁止 `git push origin main`；本地部署 `Tools/loop/install_git_guard.sh` `pre-push` 钩子 + GitHub `main` 分支保护双重兜底；所有代码修改一律落在独立分支 `loop/<type>-<id>-<slug>`（`--no-track`），带 `MACOVERSEAS_LOOP=1` 显式推送 `HEAD:refs/heads/loop/<slug>` 并创建 **Draft PR**）。
-   - **严禁自动发布公开 GitHub Release**（如需发版，只允许准备版本号改动分支、更新 `CHANGELOG.md` 草案并在通知中给出发布清单）。
-   - **严禁自动在 X 发布原创主帖、转推或引用推文**（仅限针对用户疑问的 `@yushubot` 直接回复）。
+依据维护者书面授权（2026-12-20 / 2026-12-23），本仓库 Loop 实行 **「小/中问题自动复现→修→PR→CI 绿灯→合并→发版→同步主页下载图；重要/高危/外部 PR 严格人工审批并邮件提醒」** 的分级全自动放权：
+
+1. **已放权 A：用户疑问即时回复（静默归档，不发邮件）**：
+   - **GitHub Issues（Loop 1）**：遇到明确的用户使用疑问、兼容性咨询、排障求助、功能建议礼貌婉拒或未复现非恶性 Bug 追问，在核实仓库代码/文档事实并查重后，直接调用 `gh issue comment <num> -R yushu-ing/MacOverseas` 公开回复并归档至 `~/.yushu/macoverseas-loop/drafts/github/`，**不再发常规邮件打扰**。
+   - **防重 / 边界硬护栏**：回复前必查最新评论，严禁重复回复；维护者账号（`Chuupiayi` / `chuupiAye`）已完整答复则跳过；机场广告、商务合作、争议性纠纷或把握不准的边界判断一律仅落盘草稿并发邮件提醒。
+   - **X / Twitter（已独立迁出至 `~/.yushu/x-ops/`）**：保持纯 X 运营零代码侵入边界，常规已回复/入队同样静默归档，仅在风控/验证码、重要 Bug/舆情、商务/争议或脚本异常时邮件提醒。
+2. **已放权 B：小/中问题 & 常规 Bug 全自动闭环（必须严格满足全部前置门禁）**：
+   - **前置硬门禁（缺一不可）**：
+     1. **严格「先复现、再修复」**：必须先通过零 `sudo` 单测/样本解析稳定复现并补充回归单测（`Tests/*.swift`）；复现不了的非恶性问题**严禁盲改代码**；
+     2. **严守产品品味与 UI 防臃肿**：不听用户拍脑袋功能建议，不加冗余开关，不向弹窗塞括号长句；
+     3. **通过机器策略门禁**：`python3 Tools/loop/check_automerge_policy.py --base origin/main` 必须返回 `auto_merge_allowed == true`（默认拒绝白名单，仅允许修改安全的非提权 `Sources/*.swift`、`rules.json`、`docs/**`、`Tests/*.swift`、三语 `README*.md`、`CHANGELOG.md`、`.agent/LESSONS.md` 及由 `prepare_release.py` 生成的纯版本号与三语下载按钮图；净生产代码改动 ≤ 350 行；无新增模块、无未声明外部域名；涉及应用代码必含 `Tests/*.swift` 回归单测）；
+     4. **双端验证全绿**：本地隔离 worktree `bash build.sh` + `python3 Tools/loop/audit_repo.py --ci` 全绿，且 GitHub Actions `macos-26` `build-and-test` 沙盒 CI 绿灯；
+     5. **必须经由 PR 合并，绝不直推 `main`**：继续保留 `L-008` 与本地 `pre-push` 钩子，只允许通过 `loop/*` 分支提 Ready PR 后由 `Tools/loop/merge_and_release.py` 在 CI 绿灯后执行 `gh pr merge --squash`。
+   - **自动发版与同步主页下载图（仅当改动触及 App 代码/规则）**：
+     - **纯文档 / FAQ / 网页 / 错题本 / 单测小改**（`needs_app_release == false`）：经 `merge_and_release.py --mode merge-only` 自动合入 `main`，**不切空版本、不发邮件**。
+     - **App 代码 / 分流规则小中修复**（`auto_release_allowed == true`）：在合并前运行 `python3 Tools/loop/prepare_release.py --bump patch` 自动递增 `Info.plist` 版本号/Build、同步 `Sources/NetworkProber.swift`、运行 `swift Tools/make-download-btn.swift` **重新生成主页三语 `@3x` 下载按钮图（`assets/btn-download{,-ja,-en}.png`）**、同步三语 `README*.md` / `docs/index.html` / `docs/llms.txt` / `CHANGELOG.md`；PR 过 CI 自动合入后，由 `merge_and_release.py --mode merge-and-release` 在干净临时 worktree 运行 `SKIP_DMG_LAYOUT=1 bash Tools/package.sh` 校验 SHA-256 并发布 GitHub Release（`.dmg` + `.zip` + `SHA256.txt`），随后在关联 Issue 评论告知已发布 `vX.Y.Z`（支持软件内 `⌘U` 自动更新）并记账至 `~/.yushu/macoverseas-loop/reports/auto-releases.jsonl`，**不发邮件打扰**。
+     - **未发布高危特性保护**：若 `origin/main` 相对上一个 `v*` Tag 已存在未发布的重大/高危二进制变更（如 `AppUpdater.swift`、`Helper/**`、`Vendor/**`、`BuiltInEngines.swift`、`Entitlements.plist`），`check_automerge_policy.py` 与 `merge_and_release.py` 会自动允许小修合入 `main` 但**暂缓自动切版**并邮件提醒维护者，防止误把未验收大特性提前发给全量用户。
+3. **仍严格禁止（重要问题：必须停在 Draft PR / 草稿 + 发邮件提醒人工审批）**：
+   - **任何触碰高危路径或超出小/中范围的变更**（`Helper/**`、`Vendor/**`、`Sources/BuiltInEngines.swift`、`Sources/AppUpdater.swift`、`Sources/AIHandoff.swift`、`Sources/NetworkProber.swift` 非版本号逻辑、`Entitlements.plist`、`Info.plist` 非版本号、`build.sh`、`Tools/**`、`.github/**`、`AGENTS.md`、`LICENSE`、净代码 >350 行、结构性新增/删模块、未复现 P0 防御性加固、或三振升规改 `AGENTS.md`）：**一律仅提 Draft PR 并发送 `high_risk` / `action_required` 邮件**，严禁自动合并与发版。
+   - **任何 `[外部社区]` Fork PR**：严禁本地执行 `build.sh`，严禁自动合并/关闭/公开评论 PR，一律只读审 diff + 查沙盒 CI 并发邮件提醒维护者。
+   - **严禁自动关闭 Issue**（禁止 `gh issue close`，修复发版后仅评论引导用户升级验证）与 **严禁直接 `git push origin main`**。
+   - **邮件提醒触发白名单（仅以下重要情况才调用 `notify_feishu.py`）**：
+     1. 产生需人工审批的高危/重要/升规 Draft PR；
+     2. 新增或更新的 `[外部社区]` PR（含首次贡献者需 Approve CI 或拉黑提醒）；
+     3. 特别恶性 P0 安全/数据/崩溃问题、或 `main` 上有未发布高危大特性导致暂缓自动发版；
+     4. CI 失败、主干 `build.sh`/`audit_repo.py` 报错、自动合并/打包/发版失败、Watchdog 异常或 X 风控验证码阻断；
+     5. 机场广告/商务合作/争议性纠纷、把握不准的边界判断或需人工回复的公众号/QQ 重要反馈。
 
 ---
 
@@ -101,8 +115,10 @@ SKIP_DMG_LAYOUT=1 bash Tools/package.sh /tmp/MacOverseas-pkg-verify
 
 - **机场 / 代理 / 中转商广告或商务植入**：
   > 感谢关注 Mac解锁助手！本项目坚持开源中立，暂不内置或接入第三方代理/中转服务，后续若有规范的合作或生态说明方案会统一公告，敬请期待。
-- **有效 Bug 已复现并在分支定位修复（半自动阶段草稿口径）**：
-  > 感谢详细反馈！问题已复现并定位原因（`<简述根因>`），我们已在修复分支完成修改并通过本地全量测试，待合并发版后会第一时间同步版本号，欢迎更新验证。
+- **有效 Bug 已复现并自动合并发版（v3 闭环口径）**：
+  > 感谢详细反馈！问题已复现并定位原因（`<简述根因>`），修复已合并并发布 **`v<X.Y.Z>`**（可直接在软件内按 `⌘U` 检查更新，或前往 [Releases](https://github.com/yushu-ing/MacOverseas/releases/tag/v<X.Y.Z>) 下载），欢迎升级验证，如仍有异常随时在这条 Issue 下补充！
+- **有效 Bug 已复现但属高危/重要变更（停在 Draft PR 等待人工审批口径）**：
+  > 感谢详细反馈！问题已复现并定位原因（`<简述根因>`），由于涉及底层安全/核心模块，我们已在修复分支完成修改并通过全量测试，待维护者审阅合并发版后会第一时间同步版本号，欢迎关注更新。
 - **暂未复现的非恶性 Bug（先收证据，不盲改）**：
   > 感谢反馈！这边按描述试着复现了一下暂未触发同样现象，麻烦补充下 macOS 版本、芯片型号以及复现步骤/截图（或软件里一键复制的脱敏体检报告），方便我们准确复现后再修。
 - **不必要或超出边界的功能建议（坚决取舍、礼貌克制）**：

@@ -12,14 +12,6 @@ enum AppLanguage: String, CaseIterable, Equatable {
         case .en: return "English"
         }
     }
-
-    var topbarShortTitle: String {
-        switch self {
-        case .zhHans: return "中文"
-        case .ja: return "日本語"
-        case .en: return "EN"
-        }
-    }
 }
 
 enum AppLanguagePreference: String, CaseIterable, Equatable {

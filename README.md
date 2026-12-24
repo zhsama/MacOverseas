@@ -21,13 +21,13 @@
 <p>
   <img src="https://img.shields.io/badge/macOS-13%2B%20%7C%20Liquid%20Glass%2026%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%26%20Intel-2563EB?style=flat-square" alt="Universal 2" />
-  <img src="https://img.shields.io/badge/Version-v1.3.4-EA580C?style=flat-square" alt="Version v1.3.4" />
+  <img src="https://img.shields.io/badge/Version-v1.4.2-EA580C?style=flat-square" alt="Version v1.4.2" />
   <img src="https://img.shields.io/badge/Languages-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20English-7C3AED?style=flat-square" alt="Languages 简体中文 | 日本語 | English" />
   <img src="https://img.shields.io/badge/License-GPL--3.0%20%2F%20Apache--2.0-16A34A?style=flat-square" alt="License GPL-3.0 / Apache-2.0" />
 </p>
 
 <p>
-  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.4/MacOverseas-1.3.4-macOS-Universal.dmg"><img src="assets/btn-download.png" alt="下载最新版本 v1.3.4 (Universal 2 DMG)" width="368" /></a>
+  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.4.2/MacOverseas-1.4.2-macOS-Universal.dmg"><img src="assets/btn-download.png" alt="下载最新版本 v1.4.2 (Universal 2 DMG)" width="368" /></a>
 </p>
 
 [📦 全部版本 / ZIP](https://github.com/yushu-ing/MacOverseas/releases) · [🌐 网页版指南](https://yushu-ing.github.io/MacOverseas/) · [✨ 8 大解锁场景](#覆盖的-8-大外区解锁场景) · [🚀 快速上手](#怎么用) · [🛡 权限与隐私](#权限边界风险声明与网络隐私披露) · [💬 问题反馈](#问题反馈与交流)
@@ -91,7 +91,7 @@
 |---|---|---|---|
 | **Siri AI / Apple 智能** | **仅 Apple Silicon（Intel 不支持）** + **macOS 15.1+**（中文 / 日语界面 **15.4+**） | 国行 `CH/A` 用内置 `enableMacosAI` 伪装 `LL/A` + 内置一键海外定位 + 外区 ID + 代理 TUN/PCC | 仅国行需调 SIP（外版免） |
 | **Siri ChatGPT 扩展** | **仅 Apple Silicon（Intel 不支持）** + **macOS 15.2+** | 依赖 Apple 智能前置 + OpenAI 支持地区节点（避开香港/大陆）+ 进程走 TUN | 同上 |
-| **Siri 使用任何模型** | **仅 Apple Silicon** + **macOS 27.3+ 国区千问轨** | 免关 SIP 本地桥接，将 macOS 27.3+ 国区千问扩展接入 **Claude / DeepSeek / GPT / Gemini / 任意自定义模型**并支持实时 SSE 流式传输。仅支持本地授权，未识别或关闭的请求在本机拒绝。需处于国区千问轨，海外功能取舍见 FAQ | **无需关闭 SIP** |
+| **Siri 使用任何模型** | **仅 Apple Silicon** + **macOS 27.3（`26C62`）国区千问轨**（`27.3.1+` 已受系统策略拦截） | 免关 SIP 本地桥接，将 macOS 27.3 国区千问扩展接入 **Claude / DeepSeek / GPT / Gemini / 任意自定义模型**并支持实时 SSE 流式传输。仅支持本地授权，未识别或关闭的请求在本机拒绝。需处于国区千问轨，海外功能取舍见 FAQ | **无需关闭 SIP** |
 | **Apple News & News+** | macOS 13+ | 软件内置一键切美区定位与地区（保留中文/日语界面）+ 美/英/加/澳出口校验 | **无需关闭 SIP** |
 | **国际版苹果地图 & 3D** | macOS 13+ | 软件内置一键切旧金山解锁国际服、3D 建筑、街景与海外公交，去掉高德标 | **无需关闭 SIP** |
 | **聚焦搜索与国际天气** | macOS 13+ | 切换系统地区与 `countryd` 至海外 + 代理放行 `*.smoot.apple.com` | **无需关闭 SIP** |
@@ -107,7 +107,7 @@
 
 ## 怎么用？
 
-1. 点击顶部蓝色按钮直接下载最新版 `MacOverseas-1.3.4-macOS-Universal.dmg`（或在 **[Releases 页面](https://github.com/yushu-ing/MacOverseas/releases)** 获取 `.zip` 压缩包与 SHA-256 校验文件），双击打开镜像后把 **`Mac解锁助手.app`** 拖入「应用程序」。
+1. 点击顶部蓝色按钮直接下载最新版 `MacOverseas-1.4.2-macOS-Universal.dmg`（或在 **[Releases 页面](https://github.com/yushu-ing/MacOverseas/releases)** 获取 `.zip` 压缩包与 SHA-256 校验文件），双击打开镜像后把 **`Mac解锁助手.app`** 拖入「应用程序」。
 2. 按顶部提示放行打开后，应用会**免密码自动完成只读体检**：一眼看清本机区码（国行 `CH/A` / 已伪装 / 外版）、系统版本门槛、网络纯净度与 8 项外区状态。
 3. **仅解锁 Apple News / 国际版地图 / 聚焦与天气**：**无需关闭 SIP**，直接点对应图标按卡片内指引一键切海外定位即可生效。
 4. **国行 `CH/A` 解锁 Apple 智能与 ChatGPT 扩展（仅限 Apple Silicon M 系列，Intel 芯片不支持）**：点击「Apple 智能」卡片，先按内置 3 步恢复模式引导放开第三方内核扩展（`csrutil enable --without kext`，仅开一扇小窗、不关全套 SIP），再回到软件点 **「一键安装国行区码解锁」** 并前往系统设置批准重启；网络或分流规则拿不准时，随时按 `⇧⌘P` 点 **「交给 AI 全搞定」** 打包脱敏诊断交给本机 AI 助手排查。
@@ -117,7 +117,7 @@
 ## 核心亮点
 
 - **只读体检 + 实时纯净度 + 防卡 13%**：自动识别芯片（兼容 Rosetta）、macOS 版本与 Beta、硬件区码三态、`eligibilityd`（`GREYMATTER` / `AMERICIUM`）、`countryd` 锁及旧版 `wloc` HTTPS MITM 拦截；顶栏 **「纯净度」** 胶囊（`⌘K`）从 6 大维度给出 `0～100` 评分，检测 `updates.cdn-apple.com` 是否误走慢速海外代理导致模型下载卡 13%，支持一键复制 `DOMAIN-SUFFIX,cdn-apple.com,DIRECT` 永久治本规则。
-- **简中 / 日本語 / English 三语原生界面（顶栏一键切换 + 跟随系统）**：应用默认跟随 macOS 系统语言（非中日系统默认显示 English），顶栏内置独立语言胶囊（`中文` / `日本語` / `EN`），**左键一点即可免重启热切语言**（右键胶囊或在 **「更多 (`…`)」/ 菜单栏「操作」** 随时切换与恢复跟随系统）；体检引擎原生适配三语资格、规则与脱敏报告。
+- **简中 / 日本語 / English 三语原生界面（跟随系统 + 免重启热切）**：应用默认跟随 macOS 系统语言（非中日系统默认显示 English），在右上角 **「更多 (`…`)」/ 菜单栏「操作」→「界面语言 / 言語」** 随时免重启热切语言与恢复跟随系统；体检引擎原生适配三语资格、规则与脱敏报告。
 - **极简启动台 + 多 AI 接管（`⇧⌘P`）**：首页 8 枚原生大图标瓷砖，已完成项自动收拢、只聚焦下一步；一键打包脱敏现状与待办，自动识别本机反重力（Antigravity）、ChatGPT、Claude、T3 Code、Cursor、DeepSeek、Kimi、MiniMax、豆包、腾讯元宝、通义千问、智谱清言等应用，支持深链填入或可选自动粘贴（绝不自动发送）。
 - **高安全边界执行引擎**：内置定位与 `enableMacosAI` 组件在编译期固化全部文件 SHA-256 指纹，提权前后双重校验并拒绝符号链接与多余文件；国行开机加载脚本加固安装至 root 专属 `/Library/Application Support/MacOverseas/` 目录，杜绝 `/usr/local/bin` 可写提权风险。
 
@@ -126,8 +126,11 @@
 ## 常见问题（FAQ）
 
 <details>
-<summary>点击展开：高频排障与技术说明（无中国手机号免登千问 / 海外机替换 ChatGPT 技术难题与共建邀请 / Apple News 提示 Feed Unavailable / ChatGPT 登录失败 / 重启后是否要重新弄 / 海外版安全与常驻 / 看不到「详细信息…」/ 旧资格锁 uchg 解除失败 / 外置硬盘 / 序列号与保修 / 时区定位 / 系统更新 / 走马灯）</summary>
+<summary>点击展开：高频排障与技术说明（macOS 27.3.1+ 千问桥接系统级拦截说明 / 无中国手机号免登千问 / 海外机替换 ChatGPT 技术难题与共建邀请 / Apple News 提示 Feed Unavailable / ChatGPT 登录失败 / 重启后是否要重新弄 / 海外版安全与常驻 / 看不到「详细信息…」/ 旧资格锁 uchg 解除失败 / 外置硬盘 / 序列号与保修 / 时区定位 / 系统更新 / 走马灯）</summary>
 
+- **升级到 `macOS 27.3.1 (26C91)` 及以上后，「Siri 使用任何模型（千问桥接）」登录报「无法登录 / Code 4」或已登录后 Siri 报「千问当前不可用」？**
+  - **已实证的系统级限制（#35）**：苹果在 2026 年 12 月 21 日推送的 `macOS 27.3.1 (26C91)` / `iOS 27.3.1 (24C101)` 中，在底层 `com.apple.anvil`（`HTTPClient`）新增了**仅允许 TLS 证书链锚定到系统内置只读根证书（System Root）**的强校验（`Rejecting TLS chain not anchored to a system root` / `-999`）。即使本机 CA 已受系统钥匙串信任、登录页 WebView 正常完成回调，后续的令牌交换（`SiriPreferenceExtension` → `oauth2-open.qianwen.com`）与已登录后的 Siri 问答（`BlackPowderInferenceExtension` → `prod-yabuli.qianwen.com`）均会被系统拒绝。
+  - **更新边界与建议**：系统内置根证书库（`SystemRootCertificates.keychain`）受 SSV 与 SIP 只读保护，**在保留 SIP 开启的前提下无法通过软件更新绕过**（免关 SIP 千问桥接目前仅适用于 `macOS 27.3 (26C62)`）。① 若已安装桥接并升级到 `27.3.1+`，请在软件 **「安全回退（`⌘0`）」** 或千问桥接页点击 **「停用并彻底清理」** 恢复原生官方千问；② **不建议降级回 `27.3`**（`27.3.1` 修复了 BoringSSL `CVE-2026-114015` 等高危安全漏洞）；③ 国行 Apple Silicon Mac 如需改用海外原生 ChatGPT 扩展，可改走「Apple 智能」内置的 `RegionSpoof` 区码解锁路线（`csrutil enable --without kext`，不关闭全套 SIP）。
 - **没有中国大陆 `+86` 手机号怎么登录「Siri 使用任何模型」？海外版 Mac 临时想体验怎么办？**  
   - **本地授权**　桥接开启时，系统仍显示「千问」。账户显示、扩展授权和本机生成的图片读取均由本机处理。官方千问登录、外部令牌和其他图片地址不再转发。需要官方登录时请先停用桥接。此规则只覆盖到达桥接的请求，无法约束系统或其他应用的独立连接。
   - **升级旧版**　请先确认自己仍有各服务的密钥，再重新输入并保存。旧版明文不会自动导入。保存到系统钥匙串并读回验证后，才移除旧后台配置和当前用户的旧缓存（包括其他地址的旧密钥）。取消管理员授权不会写入新密钥。保存后若证书授权或启动失败，钥匙串中可能已经有新配置，更新失败时原有域名映射仍保留在本机，可重试或彻底清理。
@@ -188,7 +191,7 @@
 ### 3. 网络请求与隐私说明
 
 - 应用不含任何统计埋点或广告 SDK，不收集、不上传个人身份信息。
-- 体检期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性与 Star 数检查）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（仅本地 DNS 解析检测 Fake-IP）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
+- 体检与自动更新期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性、Star 数及 GitHub Releases 版本检查与更新包下载，下载包强制校验官方 SHA-256 与代码签名；仅当你主动配置自备 `https://` 加速镜像前缀时才会经镜像拉取更新包，仍强制按 GitHub 官方 SHA-256 校验）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（仅本地 DNS 解析检测 Fake-IP）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
 - 「Siri 使用任何模型」仅在点击刷新或测试时用当前输入的密钥直连所选地址，不保存。保存后，对话、撰写及视觉内容只发往所选服务。官方 OpenAI 地址为 `https://api.openai.com/v1`，请求设置 `store: false`，仍适用 [OpenAI 数据保留规则](https://developers.openai.com/api/docs/guides/your-data)。桥接拒绝重定向、未知请求和禁用功能，不会改投千问。
 - 绘图跟随对话服务时可使用参考图。另选绘图服务需独立密钥，绘图提示词会发送给该服务，参考图不会跨服务发送。仅接收直接返回的图片数据，不下载第三方链接。
 - 完整公网 IP 仅在内存中完成分流比对后即刻脱敏为 `a.b.*.*` 并丢弃，界面展示、脱敏报告与 AI 提示词均不包含完整真实 IP、经纬度坐标、密码、API Key 或订阅链接（出口为 `CN` 或非代理本地家宽直连时进一步隐藏 ASN、运营商与城市信息）。
@@ -213,7 +216,7 @@ bash Tools/package.sh         # 生成 Universal 2 DMG、ZIP 与 SHA-256 校验�
 下载 Release 安装包后可按如下命令核对完整性：
 
 ```sh
-shasum -a 256 MacOverseas-1.3.4-macOS-Universal.dmg
+shasum -a 256 MacOverseas-1.4.2-macOS-Universal.dmg
 ```
 
 </details>
@@ -280,6 +283,10 @@ shasum -a 256 MacOverseas-1.3.4-macOS-Universal.dmg
     </td>
   </tr>
 </table>
+
+> **支持我们（宇数工作室自营）**：如果你有各类 AI 实用与周边服务需求，欢迎点开逛逛我们自营的 **[宇数小店（shop.xiaoyu.ing）](https://shop.xiaoyu.ing)** —— 你的每一笔支持都在助力 Mac解锁助手持续免费开源维护。
+>
+> **新软件想法 / 需求投递**：如果你有其他想做的效率工具或软件创意，欢迎直接发邮件至 [`jpay38324@yushu.ing`](mailto:jpay38324@yushu.ing)（也可在软件内「鼓励作者 → 有其他想做的软件？提交想法」一键带模板发送或复制邮箱）。
 
 ---
 

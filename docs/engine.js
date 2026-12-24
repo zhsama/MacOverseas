@@ -156,19 +156,27 @@
       });
     }
 
+    const isQwenOSBlocked = /OSBlocked=27\.3\.1\+/i.test(raw)
+      || /macOS:[^\n]*\b(?:27\.3\.[1-9]\d*|27\.[4-9]\d*|2[89]\.\d+|[3-9]\d\.\d+)/i.test(raw);
+    const qbLine = raw.match(/QwenBridge[^\n]*/i);
+    const qbInstalled = Boolean(qbLine && !/not_installed/i.test(qbLine[0]));
+
     if (/AITrack=CN_STALE_GMS\(Qwen\)/i.test(raw)) {
       issues.push({ level: "warn", title: "资格已脱离中国轨，但扩展缓存仍停留在千问（CN_STALE_GMS）", fix: "刷新服务并重启 1 次 Mac，macOS 27.3 会自动将扩展槽重置为 ChatGPT。" });
     } else if (/AITrack=CN\(Qwen\)/i.test(raw)) {
-      const qbHealthy = /QwenBridge[^:\n]*:[^\n]*running=true[^\n]*hosts=true[^\n]*cert=true/i.test(raw);
-      if (!qbHealthy) {
-        issues.push({ level: "info", title: "当前处于 macOS 27.3+ 中国千问轨（CN(Qwen)）", fix: "可免关 SIP 启用「Siri 使用任何模型（千问桥接）」接入 Claude / DeepSeek / GPT / Gemini，或安装 RegionSpoof 切回海外 ChatGPT 轨。" });
+      const qbHealthy = !isQwenOSBlocked && /QwenBridge[^:\n]*:[^\n]*running=true[^\n]*hosts=true[^\n]*cert=true/i.test(raw);
+      if (isQwenOSBlocked && !qbInstalled) {
+        issues.push({ level: "info", title: "当前处于 macOS 27.3.1+ 中国千问轨（免 SIP 千问桥接受系统策略拦截）", fix: "macOS 27.3.1+ 的 Anvil 框架要求系统内置根证书，免关 SIP 本地 CA 桥接不可用；如需海外原生 ChatGPT，请安装内置 RegionSpoof 切回海外轨。" });
+      } else if (!qbHealthy && !isQwenOSBlocked) {
+        issues.push({ level: "info", title: "当前处于 macOS 27.3 中国千问轨（CN(Qwen)）", fix: "可免关 SIP 启用「Siri 使用任何模型（千问桥接）」接入 Claude / DeepSeek / GPT / Gemini，或安装 RegionSpoof 切回海外 ChatGPT 轨。" });
       }
     }
 
-    const qbLine = raw.match(/QwenBridge[^\n]*/i);
-    if (qbLine && !/not_installed/i.test(qbLine[0])) {
+    if (qbInstalled) {
       const q = qbLine[0];
-      if (/running=false|hosts=false|cert=false/i.test(q)) {
+      if (isQwenOSBlocked) {
+        issues.push({ level: "blocker", title: "macOS 27.3.1+ 已拦截免 SIP 千问桥接（Anvil 强制系统内置根证书）", fix: "当前已安装的千问桥接会导致登录与 Siri 问答均失败；请打开 Mac解锁助手 → 安全回退（⌘0）或千问桥接页点击「停用并彻底清理」恢复原生千问。" });
+      } else if (/running=false|hosts=false|cert=false/i.test(q)) {
         issues.push({ level: "blocker", title: "千问桥接已安装但状态不完整（服务未运行 / hosts 或 CA 未就绪）", fix: "打开 Mac解锁助手 → Siri 使用任何模型，点击「重新启用桥接」自动修复，或点「停用并彻底清理」。" });
       } else if (/SystemQwen=disabled/i.test(q)) {
         issues.push({ level: "warn", title: "千问桥接运行中，但系统设置尚未开启「千问」扩展", fix: "前往「系统设置 → Apple 智能与 Siri → 扩展 → 千问」，开启「使用千问」并完成登录。" });

@@ -78,6 +78,7 @@ func makeProbes(
 func makeSnapshot(
     region: DeviceRegionClass = .chinaMainland(code: "CH/A"),
     isArm64: Bool = true,
+    osVersionString: String = "Version 27.2.1",
     kextDisabled: Bool = false,
     hasSpoofKext: Bool = false,
     amfiBypass: Bool = false,
@@ -112,7 +113,7 @@ func makeSnapshot(
         hardwareModel: "Mac15,9",
         architecture: isArm64 ? "Apple Silicon (arm64)" : "Intel (x86_64)",
         isAppleSilicon: isArm64,
-        osVersionString: "Version 27.2.1",
+        osVersionString: osVersionString,
         regionClass: region,
         sip: SIPStatusInfo(rawSummary: kextDisabled ? "Custom" : "Enabled", isEnabled: !kextDisabled, isCustom: kextDisabled, kextSigningDisabled: kextDisabled),
         hasRegionSpoofKext: hasSpoofKext,
@@ -663,7 +664,11 @@ test("Proxy cleanliness parsers mask IPs, parse IPPure/ipinfo/trace, and score r
 test("Pre-release P0/P1 regressions: OS version/Beta parsers, AMFI=0/0x80, duplicate headers, slow direct CDN, GREYMATTER==2 gate") {
     // 1. OS version & Beta detection
     let v14 = CompanionParsers.parseOSVersion(from: "Version 14.7.2 (Build 23H311)")
-    expect(v14.major == 14 && v14.minor == 7 && v14.build == "23H311", "parses macOS 14.7.2")
+    expect(v14.major == 14 && v14.minor == 7 && v14.patch == 2 && v14.build == "23H311", "parses macOS 14.7.2 with patch")
+    let v273 = CompanionParsers.parseOSVersion(from: "Version 27.3 (Build 26C62)")
+    expect(v273.major == 27 && v273.minor == 3 && v273.patch == 0 && v273.build == "26C62", "parses macOS 27.3 with patch=0")
+    let v2731 = CompanionParsers.parseOSVersion(from: "Version 27.3.1 (Build 26C91)")
+    expect(v2731.major == 27 && v2731.minor == 3 && v2731.patch == 1 && v2731.build == "26C91", "parses macOS 27.3.1 with patch=1")
     expect(!CompanionParsers.isBetaOS(buildVersion: "23H311", versionString: "Version 14.7.2 (Build 23H311)", seedEnrolled: false), "stable macOS 14 is not Beta")
     expect(CompanionParsers.isBetaOS(buildVersion: "27A5260k", versionString: "Version 27.0 (Build 27A5260k)", seedEnrolled: false), "Apple seed build pattern 27A5260k detected as Beta")
     expect(!CompanionParsers.isBetaOS(buildVersion: "26B131", versionString: "Version 26.2 (Build 26B131)", seedEnrolled: false), "stable build 26B131 is not Beta")
@@ -1609,6 +1614,59 @@ test("Private Relay TUN/exit/ls.apple.com, ChatGPT PCC/MITM/oaistatic.com, and S
             expect(p1.contains("Shadowrocket") && p1.contains(needle), "aiProxyAutoConfigPrompt must include Shadowrocket sandbox guardrail in \(lang)")
             expect(p2.contains("Shadowrocket") && p2.contains(needle), "aiDoItAllPrompt must include Shadowrocket sandbox guardrail in \(lang)")
         }
+    }
+}
+
+test("Issue #35: macOS 27.3.1+ Anvil System Root TLS policy blocks Zero-SIP QwenBridge cleanly without regressing 27.3 (26C62)") {
+    let bembidionCN = EligibilityDomainInfo(
+        domain: "OS_ELIGIBILITY_DOMAIN_BEMBIDION",
+        answer: 4,
+        status: [:],
+        eligibleSiriLanguage: nil,
+        linwoodAvailability: nil
+    )
+    let cnElig = EligibilitySnapshot(
+        greymatter: EligibilityDomainInfo(domain: "OS_ELIGIBILITY_DOMAIN_GREYMATTER", answer: 4, status: [:], eligibleSiriLanguage: "zh-CN", linwoodAvailability: nil),
+        americium: nil, foundationModels: nil, siriWithAppIntents: nil, personalQA: nil,
+        bembidion: bembidionCN, aiLabeling: nil, gmsOptedInRegion: "CN",
+        countryLocationCodes: ["CN"], countryLocationSetter: "countryd(1)",
+        iCloudCountryCode: "CN", appStoreCountryCode: "CN", billingCountryCode: "CN",
+        deviceLocaleInput: "CN", linwoodAvailabilityInput: nil
+    )
+    let healthyBridge = QwenBridgePublicStatus(
+        installed: true, running: true, pid: 4321, hostsActive: true, certTrusted: true,
+        provider: "openai", apiFormat: "openai_responses", baseURL: "https://api.openai.com/v1",
+        model: "gpt-5.4", hasAPIKey: true, imageMode: "follow_chat", imageBaseURL: "",
+        imageModel: "gpt-image-1", hasImageAPIKey: false,
+        enableChat: true, enableCompose: true, enableVision: true, enableImage: true,
+        enableWebSearch: true, enableAccountLabel: true, timeoutSeconds: 60, systemPrompt: "", updatedAt: 1797500000
+    )
+
+    // 1. macOS 27.3 (26C62) remains eligible and effective
+    let snap273 = makeSnapshot(region: .chinaMainland(code: "CH/A"), osVersionString: "Version 27.3 (Build 26C62)", eligibility: cnElig)
+    expect(!snap273.isQwenBridgeBlockedByOS && snap273.isEligibleForQwenBridgeUI, "macOS 27.3 (26C62) CH/A must keep Zero-SIP QwenBridge eligible")
+    let snap273Installed = makeSnapshot(region: .chinaMainland(code: "CH/A"), osVersionString: "Version 27.3 (Build 26C62)", eligibility: cnElig, qwenBridge: healthyBridge, systemQwenExtension: .enabled)
+    expect(snap273Installed.isQwenBridgeEffective, "healthy bridge on macOS 27.3 (26C62) must remain effective")
+
+    // 2. macOS 27.3.1 (26C91) and 27.4+ block new QwenBridge UI and invalidate installed bridge effectiveness
+    for blockedVer in ["Version 27.3.1 (Build 26C91)", "Version 27.3.2 (Build 26C100)", "Version 27.4 (Build 26D10)", "Version 28.0 (Build 27A100)"] {
+        let uninstalled = makeSnapshot(region: .chinaMainland(code: "CH/A"), osVersionString: blockedVer, eligibility: cnElig)
+        expect(uninstalled.isQwenBridgeBlockedByOS, "\(blockedVer) must set isQwenBridgeBlockedByOS")
+        expect(!uninstalled.isEligibleForQwenBridgeUI, "\(blockedVer) uninstalled CH/A must not promote QwenBridge setup UI")
+        let evUninstalled = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: uninstalled, probesLoading: false)
+        expect(evUninstalled.summary.contains("27.3.1+"), "\(blockedVer) ChatGPT summary must note 27.3.1+ block")
+        let diagUninstalled = CompanionPromptGenerator.diagnosticReport(snapshot: uninstalled, appVersion: "1.3.5")
+        expect(diagUninstalled.contains("OSBlocked=27.3.1+(AnvilSystemRoot)"), "\(blockedVer) diagnostic report must tag OSBlocked=27.3.1+(AnvilSystemRoot)")
+        let aiPrompt = CompanionPromptGenerator.aiDoItAllPrompt(snapshot: uninstalled, focusScenario: .appleIntelligence, manualDoneIDs: [], appVersion: "1.3.5")
+        expect(!aiPrompt.contains("切勿带用户进恢复模式") && !aiPrompt.contains("启用免 SIP 千问桥接"), "\(blockedVer) AI handoff must NOT steer user into blocked QwenBridge")
+
+        let installed = makeSnapshot(region: .chinaMainland(code: "CH/A"), osVersionString: blockedVer, eligibility: cnElig, qwenBridge: healthyBridge, systemQwenExtension: .enabled)
+        expect(installed.isQwenBridgeBlockedByOS && !installed.isQwenBridgeEffective, "\(blockedVer) installed bridge must NOT be treated as effective")
+        expect(installed.isEligibleForQwenBridgeUI, "\(blockedVer) installed bridge keeps management access for cleanup")
+        let evInstalled = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: installed, probesLoading: false)
+        expect(evInstalled.readiness != .ready && evInstalled.steps.first?.completed == false, "\(blockedVer) installed bridge must NOT falsely satisfy ChatGPT Extension")
+        let diagInstalled = CompanionPromptGenerator.diagnosticReport(snapshot: installed, appVersion: "1.3.5")
+        expect(diagInstalled.contains("OSBlocked=27.3.1+(AnvilSystemRoot)"), "\(blockedVer) installed diagnostic report must tag OSBlocked")
     }
 }
 

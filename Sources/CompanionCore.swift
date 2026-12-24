@@ -1344,6 +1344,7 @@ struct SystemEnvironmentSnapshot: Equatable {
     let osVersionString: String
     let osMajorVersion: Int
     let osMinorVersion: Int
+    let osPatchVersion: Int
     let osBuildVersion: String
     let isBetaOS: Bool
     let regionClass: DeviceRegionClass
@@ -1394,6 +1395,19 @@ struct SystemEnvironmentSnapshot: Equatable {
         osMajorVersion > 27 || (osMajorVersion == 27 && osMinorVersion >= 3)
     }
 
+    /// macOS 27.3.1 (26C91)+ tightened `com.apple.anvil` (`HTTPClient`) to reject TLS chains
+    /// not anchored to a read-only System Root for both `oauth2-open.qianwen.com` (sign-in) and
+    /// `prod-yabuli.qianwen.com` (Siri Q&A), blocking Zero-SIP local-CA QwenBridge while SIP is enabled.
+    var isQwenBridgeBlockedByOS: Bool {
+        osMajorVersion > 27
+            || (osMajorVersion == 27 && (osMinorVersion > 3 || (osMinorVersion == 3 && osPatchVersion >= 1)))
+    }
+
+    /// True only when Zero-SIP QwenBridge is locally healthy and not blocked by macOS 27.3.1+ System Root enforcement.
+    var isQwenBridgeEffective: Bool {
+        qwenBridge.isHealthy && !isQwenBridgeBlockedByOS
+    }
+
     /// Matches the account+location branch of Apple's `ChinaPolicy` (`COUNTRY_BILLING == CN && COUNTRY_LOCATION == CN`).
     var isChinaBillingAndLocationTrack: Bool {
         eligibility.effectiveAppStoreRegion == "CN"
@@ -1416,12 +1430,12 @@ struct SystemEnvironmentSnapshot: Equatable {
             || isChinaBillingAndLocationTrack
     }
 
-    /// True when this Mac actually runs the macOS 27.3+ China Qwen AI track where zero-SIP QwenBridge applies
-    /// (or QwenBridge is already installed). Non-27.3 Macs (macOS 15 / 26 / 27.2), Intel Macs, and overseas
-    /// RoW Macs stay completely clean without QwenBridge UI.
+    /// True when this Mac actually runs the macOS 27.3 China Qwen AI track where zero-SIP QwenBridge applies
+    /// (or QwenBridge is already installed). Non-27.3 Macs (macOS 15 / 26 / 27.2), Intel Macs, overseas RoW Macs,
+    /// and macOS 27.3.1+ (unless already installed and needing cleanup) stay clean without QwenBridge setup UI.
     var isEligibleForQwenBridgeUI: Bool {
         if qwenBridge.installed { return true }
-        guard isAppleSilicon else { return false }
+        guard isAppleSilicon, !isQwenBridgeBlockedByOS else { return false }
         return isOnQwenTrackOS && isChinaAITrackBlockingChatGPT
     }
 
@@ -1448,6 +1462,7 @@ struct SystemEnvironmentSnapshot: Equatable {
         osVersionString: String,
         osMajorVersion: Int? = nil,
         osMinorVersion: Int? = nil,
+        osPatchVersion: Int? = nil,
         osBuildVersion: String? = nil,
         isBetaOS: Bool? = nil,
         regionClass: DeviceRegionClass,
@@ -1484,6 +1499,7 @@ struct SystemEnvironmentSnapshot: Equatable {
         self.osVersionString = osVersionString
         self.osMajorVersion = osMajorVersion ?? parsedVer.major
         self.osMinorVersion = osMinorVersion ?? parsedVer.minor
+        self.osPatchVersion = osPatchVersion ?? parsedVer.patch
         self.osBuildVersion = resolvedBuild
         self.isBetaOS = isBetaOS ?? CompanionParsers.isBetaOS(buildVersion: resolvedBuild, versionString: osVersionString, seedEnrolled: false)
         self.regionClass = regionClass
@@ -1588,21 +1604,25 @@ enum CompanionParsers {
     static let newsSupportedRegions: Set<String> = ["US", "GB", "CA", "AU"]
     static let openAIUnsupportedLocations: Set<String> = ["CN", "HK", "MO", "RU", "BY", "KP", "IR", "SY", "CU"]
 
-    static func parseOSVersion(from versionString: String) -> (major: Int, minor: Int, build: String) {
+    static func parseOSVersion(from versionString: String) -> (major: Int, minor: Int, patch: Int, build: String) {
         var major = 15
         var minor = 4
-        if let m = versionString.range(of: #"\b(\d+)\.(\d+)"#, options: .regularExpression) {
+        var patch = 0
+        if let m = versionString.range(of: #"\b(\d+)\.(\d+)(?:\.(\d+))?"#, options: .regularExpression) {
             let parts = versionString[m].split(separator: ".")
             if parts.count >= 2, let maj = Int(parts[0]), let min = Int(parts[1]) {
                 major = maj
                 minor = min
+                if parts.count >= 3, let pat = Int(parts[2]) {
+                    patch = pat
+                }
             }
         }
         var build = ""
         if let bm = versionString.range(of: #"Build\s+([0-9A-Za-z]+)"#, options: .regularExpression) {
             build = versionString[bm].replacingOccurrences(of: "Build", with: "").trimmingCharacters(in: .whitespaces)
         }
-        return (major, minor, build)
+        return (major, minor, patch, build)
     }
 
     /// Detects macOS Developer / Public Beta builds using Apple's seed build pattern (e.g. 27A5260k, 26A5316e),
@@ -2222,6 +2242,39 @@ enum LocalSystemInspector {
     static let feedbackQQChannelID = "XiaoyuBoi001"
     static let feedbackXProfileURL = "https://x.com/xiaoyuboi"
     static let feedbackXHandle = "@xiaoyuboi"
+    static let studioWebsiteURL = "https://yushu.ing"
+    static let studioShopURL = "https://shop.xiaoyu.ing"
+    static let studioOrgURL = "https://github.com/yushu-ing"
+    static let chuupiXProfileURL = "https://x.com/sanvalleys"
+    static let authorBilibiliURL = "https://space.bilibili.com/82363089"
+    static let authorWechatAccount = "小宇黑科技"
+    static let authorQQNumber = "1362771823"
+    static let authorFeedbackEmail = "hi@yushu.ing"
+    static let ideaSubmissionEmail = "jpay38324@yushu.ing"
+
+    static func ideaSubmissionMailtoURL(language: AppLanguage = AppLanguageManager.current) -> URL? {
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = ideaSubmissionEmail
+        let subject: String
+        let body: String
+        switch language {
+        case .zhHans:
+            subject = "[软件想法 / 需求提交] "
+            body = "想做的软件或功能简介：\n\n想解决的核心痛点：\n\n期望平台（macOS / iOS / Web / 其他）：\n\n联系方式（选填）：\n"
+        case .ja:
+            subject = "[新アプリ・機能アイデア提案] "
+            body = "作ってほしいアプリ・機能の概要：\n\n解決したい課題：\n\n希望プラットフォーム（macOS / iOS / Web など）：\n\nご連絡先（任意）：\n"
+        case .en:
+            subject = "[Software Idea / Request] "
+            body = "Software or feature idea:\n\nProblem to solve:\n\nTarget platform (macOS / iOS / Web / other):\n\nContact (optional):\n"
+        }
+        components.queryItems = [
+            URLQueryItem(name: "subject", value: subject),
+            URLQueryItem(name: "body", value: body),
+        ]
+        return components.url
+    }
 
     static func readSnapshot(probes: NetworkProbeSnapshot) -> SystemEnvironmentSnapshot {
         let model = readIOPlatformString(key: "model") ?? "Mac"
@@ -2305,6 +2358,7 @@ enum LocalSystemInspector {
             osVersionString: osStr,
             osMajorVersion: osVer.majorVersion,
             osMinorVersion: osVer.minorVersion,
+            osPatchVersion: osVer.patchVersion,
             osBuildVersion: buildVer,
             isBetaOS: isBeta,
             regionClass: regionClass,
@@ -3389,7 +3443,7 @@ enum ScenarioEvaluator {
     private static func evaluateChatGPTExtension(_ s: SystemEnvironmentSnapshot, probesLoading: Bool) -> ScenarioEvaluation {
         let chinaTrackBlocked = s.isChinaAITrackBlockingChatGPT
         let onQwenOS = s.isOnQwenTrackOS
-        let qwenBridgeHealthy = s.qwenBridge.installed && s.qwenBridge.running && s.qwenBridge.hostsActive && s.qwenBridge.certTrusted
+        let qwenBridgeHealthy = s.isQwenBridgeEffective
         let gptOK = s.probes.chatgpt.isOK
         let siriOK = s.probes.siri.isOK
         let pccOK = s.probes.pccRelay.isOK
@@ -3431,9 +3485,12 @@ enum ScenarioEvaluator {
                             ? L("先使用内置 RegionSpoof 解锁国行区码并重启，即可在系统设置中开启 ChatGPT 扩展。", ja: "内蔵 RegionSpoof で地域コードを解除して再起動すると、システム設定で ChatGPT 拡張を有効にできます。", en: "Unlock the China hardware region with built-in RegionSpoof and restart to enable the ChatGPT extension in System Settings.")
                             : L("切换到外区 Apple ID 与海外定位并重启 1 次 Mac，即可启用 ChatGPT 扩展。", ja: "海外 Apple Account と海外位置へ切り替えて Mac を 1 回再起動すると ChatGPT 拡張を利用できます。", en: "Switch to an overseas Apple Account and overseas location, then restart your Mac once to enable the ChatGPT extension.")
                     }
-                    return s.regionClass.isChinaMainland
-                        ? L("可走「内置 RegionSpoof 切海外真 ChatGPT 轨」，也可点底部「免关 SIP 千问借壳」直接把千问换成 GPT / Claude / Gemini。", ja: "内蔵 RegionSpoof で海外 ChatGPT 枠へ切替えるか、下部の「SIP 不要 Qwen ブリッジ」で GPT / Claude / Gemini へ直接転送できます。", en: "Use built-in RegionSpoof to switch to the overseas ChatGPT track, or use Zero-SIP Qwen Bridge below to route Qwen directly to GPT / Claude / Gemini.")
-                        : L("脱离中国账单/定位并刷新资格后重启 1 次 Mac，27.3 会自动重置扩展把千问切换为 ChatGPT。", ja: "中国の請求地域・位置を解除して資格を更新し Mac を 1 回再起動すると、27.3 が自動で Qwen から ChatGPT へ切り替えます。", en: "After clearing China billing/location and refreshing eligibility, restart your Mac once so macOS 27.3 resets the extension from Qwen to ChatGPT.")
+                    if s.regionClass.isChinaMainland {
+                        return s.isQwenBridgeBlockedByOS
+                            ? L("macOS 27.3.1+ 已拦截免 SIP 千问桥接，请安装内置 RegionSpoof 伪装区码并重启切回海外 ChatGPT 轨。", ja: "macOS 27.3.1+ では SIP 不要 Qwen ブリッジが制限されるため、内蔵 RegionSpoof で海外 ChatGPT 枠へ切替えてください。", en: "macOS 27.3.1+ blocks Zero-SIP Qwen Bridge; install built-in RegionSpoof and restart to switch to the overseas ChatGPT track.")
+                            : L("可走「内置 RegionSpoof 切海外真 ChatGPT 轨」，也可点底部「免关 SIP 千问借壳」直接把千问换成 GPT / Claude / Gemini。", ja: "内蔵 RegionSpoof で海外 ChatGPT 枠へ切替えるか、下部の「SIP 不要 Qwen ブリッジ」で GPT / Claude / Gemini へ直接転送できます。", en: "Use built-in RegionSpoof to switch to the overseas ChatGPT track, or use Zero-SIP Qwen Bridge below to route Qwen directly to GPT / Claude / Gemini.")
+                    }
+                    return L("脱离中国账单/定位并刷新资格后重启 1 次 Mac，27.3 会自动重置扩展把千问切换为 ChatGPT。", ja: "中国の請求地域・位置を解除して資格を更新し Mac を 1 回再起動すると、27.3 が自動で Qwen から ChatGPT へ切り替えます。", en: "After clearing China billing/location and refreshing eligibility, restart your Mac once so macOS 27.3 resets the extension from Qwen to ChatGPT.")
                 }()
                 checks0.append(ScenarioCheckItem(
                     title: onQwenOS
@@ -3529,10 +3586,15 @@ enum ScenarioEvaluator {
                         : L("已处于海外轨道（RoW）", ja: "海外枠（RoW）確認済み", en: "On Overseas Track (RoW)"),
                     blockerReason: qwenBridgeHealthy ? nil : step0Blocker,
                     instructions: s.regionClass.isChinaMainland
-                        ? [
-                            L("路线 1（海外真轨）：装内置 RegionSpoof 改 LL/A + 外区账单与定位 + 重启，切回原生 ChatGPT 扩展", ja: "方法 1（海外枠）：内蔵 RegionSpoof で LL/A 化＋海外アカウント／位置＋再起動で純正 ChatGPT へ", en: "Option 1 (Native Overseas): install built-in RegionSpoof (LL/A) + overseas billing/location + restart for native ChatGPT"),
-                            L("路线 2（免关 SIP 借壳）：点下方「免关 SIP 千问借壳」，填入自己的 GPT / Claude / Gemini API Key 即可直接替换千问", ja: "方法 2（SIP 不要）：下部の「Qwen ブリッジ」から自身の GPT / Claude / Gemini API Key を設定して直接転送", en: "Option 2 (Zero-SIP Bridge): open Zero-SIP Qwen Bridge below and enter your GPT / Claude / Gemini API key to replace Qwen directly")
-                        ]
+                        ? (s.isQwenBridgeBlockedByOS
+                            ? [
+                                L("安装内置 RegionSpoof 改 LL/A + 外区账单与定位 + 重启，切回海外原生 ChatGPT 扩展", ja: "内蔵 RegionSpoof で LL/A 化＋海外アカウント／位置＋再起動で純正 ChatGPT 拡張へ切替", en: "Install built-in RegionSpoof (LL/A) + overseas billing/location + restart for native ChatGPT"),
+                                L("macOS 27.3.1+ 系统底层要求内置根证书，免关 SIP 本地 CA 千问桥接不再适用（如曾安装请先停用清理）", ja: "macOS 27.3.1+ は内蔵ルート証明書を強制するため SIP 不要ブリッジは非対応（導入済みの場合は停止・削除）", en: "macOS 27.3.1+ enforces System Root TLS, so Zero-SIP Qwen Bridge no longer works (remove it if previously installed)")
+                            ]
+                            : [
+                                L("路线 1（海外真轨）：装内置 RegionSpoof 改 LL/A + 外区账单与定位 + 重启，切回原生 ChatGPT 扩展", ja: "方法 1（海外枠）：内蔵 RegionSpoof で LL/A 化＋海外アカウント／位置＋再起動で純正 ChatGPT へ", en: "Option 1 (Native Overseas): install built-in RegionSpoof (LL/A) + overseas billing/location + restart for native ChatGPT"),
+                                L("路线 2（免关 SIP 借壳）：点下方「免关 SIP 千问借壳」，填入自己的 GPT / Claude / Gemini API Key 即可直接替换千问", ja: "方法 2（SIP 不要）：下部の「Qwen ブリッジ」から自身の GPT / Claude / Gemini API Key を設定して直接転送", en: "Option 2 (Zero-SIP Bridge): open Zero-SIP Qwen Bridge below and enter your GPT / Claude / Gemini API key to replace Qwen directly")
+                            ])
                         : [
                             L("确认「媒体与购买项目」为外区 Apple ID 且定位锁定海外（外版机全程免关 SIP）", ja: "「メディアと購入」を海外 Apple Account にし海外位置をロックします（海外モデルは SIP 不要）", en: "Ensure Media & Purchases uses an overseas Apple Account and location is locked overseas (no SIP change on non-China Macs)"),
                             L("刷新 AI 资格/服务并重启 1 次 Mac，系统会自动重置扩展把千问切换为 ChatGPT", ja: "AI 資格／サービスを更新して Mac を 1 回再起動すると、自動で Qwen から ChatGPT へリセットされます", en: "Refresh AI eligibility/services and restart your Mac once; macOS will reset the extension from Qwen to ChatGPT")
@@ -3624,7 +3686,9 @@ enum ScenarioEvaluator {
             summary: chinaTrackBlocked
                 ? (qwenBridgeHealthy
                     ? L("免关 SIP 千问桥接运行中（\(s.qwenBridge.model)），Siri 对话、写作工具、视觉智能与画图已定向转发至你的大模型。", ja: "SIP 不要の Qwen ブリッジが稼働中（\(s.qwenBridge.model)）。Siri・作文・視覚・画像生成が設定モデルへ転送されます。", en: "Zero-SIP Qwen Bridge is active (\(s.qwenBridge.model)), routing Siri, Writing Tools, Visual Intelligence, and image generation to your custom model.")
-                    : L("当前命中中国大陆轨（27.3 扩展栏默认显示千问），可切海外轨用原生 ChatGPT，或免关 SIP 启用内置千问桥接换任意大模型。", ja: "現在中国本土枠（27.3 は既定で Qwen 表示）です。海外枠へ切替えるか、SIP 不要の Qwen ブリッジで任意モデルへ転送できます。", en: "Currently on the China Mainland track (27.3 shows Qwen by default). Switch to the overseas track for native ChatGPT, or use Zero-SIP Qwen Bridge to connect any model."))
+                    : (s.isQwenBridgeBlockedByOS
+                        ? L("当前命中中国大陆轨（27.3.1+ 系统已拦截免 SIP 千问桥接），切回海外轨即可使用原生 ChatGPT 扩展。", ja: "現在中国本土枠です（27.3.1+ は SIP 不要ブリッジ非対応）。海外枠へ切替えると純正 ChatGPT 拡張を利用できます。", en: "Currently on the China Mainland track (macOS 27.3.1+ blocks Zero-SIP Qwen Bridge). Switch to the overseas track to use the native ChatGPT extension.")
+                        : L("当前命中中国大陆轨（27.3 扩展栏默认显示千问），可切海外轨用原生 ChatGPT，或免关 SIP 启用内置千问桥接换任意大模型。", ja: "現在中国本土枠（27.3 は既定で Qwen 表示）です。海外枠へ切替えるか、SIP 不要の Qwen ブリッジで任意モデルへ転送できます。", en: "Currently on the China Mainland track (27.3 shows Qwen by default). Switch to the overseas track for native ChatGPT, or use Zero-SIP Qwen Bridge to connect any model.")))
                 : L("ChatGPT 扩展由 OpenAI 独立判区，只要 OpenAI 域名与 SiriPreferenceExtension 同时走 TUN 下的支持节点即可。", ja: "ChatGPT 拡張は OpenAI 側で独自に地域判定されます。OpenAI ドメインと SiriPreferenceExtension の両方を TUN 経由の対応ノードに通せば利用できます。", en: "OpenAI checks region independently for ChatGPT Extension; route both OpenAI domains and SiriPreferenceExtension through a supported node over TUN."),
             checks: checks0 + checks1,
             steps: steps,
@@ -4226,9 +4290,10 @@ enum CompanionPromptGenerator {
         let betaTag = s.isBetaOS ? " | Beta=yes" : ""
         let bembidionVal = s.eligibility.bembidion.map { String($0.answer) } ?? "none"
         let gmsRegionVal = s.eligibility.gmsOptedInRegion ?? "none"
+        let qwenOSBlockedTag = s.isQwenBridgeBlockedByOS ? " | OSBlocked=27.3.1+(AnvilSystemRoot)" : ""
         let qwenBridgeSummary = s.qwenBridge.installed
-            ? "installed=yes | running=\(s.qwenBridge.running) | hosts=\(s.qwenBridge.hostsActive) | cert=\(s.qwenBridge.certTrusted) | provider=\(s.qwenBridge.provider) | model=\(s.qwenBridge.model) | SystemQwen=\(s.systemQwenExtension.rawValue)\(s.qwenBridgeHelperOutdated ? " | HelperOutdated=true" : "")"
-            : "not_installed | SystemQwen=\(s.systemQwenExtension.rawValue)"
+            ? "installed=yes | running=\(s.qwenBridge.running) | hosts=\(s.qwenBridge.hostsActive) | cert=\(s.qwenBridge.certTrusted) | provider=\(s.qwenBridge.provider) | model=\(s.qwenBridge.model) | SystemQwen=\(s.systemQwenExtension.rawValue)\(s.qwenBridgeHelperOutdated ? " | HelperOutdated=true" : "")\(qwenOSBlockedTag)"
+            : "not_installed | SystemQwen=\(s.systemQwenExtension.rawValue)\(qwenOSBlockedTag)"
         let header = L(
             "Mac解锁助手（MacOverseas \(appVersion)）脱敏体检报告（不含个人坐标、IP、密码或订阅链接）",
             ja: "MacOverseas（Mac解锁助手 \(appVersion)）匿名化診断レポート（座標・実IP・パスワード・購読URLは含まれません）",
@@ -4677,6 +4742,7 @@ enum CompanionPromptGenerator {
         let offerBridgeConfirm = (focusScenario == .appleIntelligence || focusScenario == .chatgptExtension)
             && s.isAppleSilicon
             && s.isOnQwenTrackOS
+            && !s.isQwenBridgeBlockedByOS
             && s.isChinaAITrackBlockingChatGPT
             && !s.qwenBridge.installed
             && !s.hasRegionSpoofKext

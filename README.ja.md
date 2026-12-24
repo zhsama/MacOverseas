@@ -21,13 +21,13 @@ Apple シリコン（M シリーズ）＆ Intel Mac 両対応 · macOS 13 以降
 <p>
   <img src="https://img.shields.io/badge/macOS-13%2B%20%7C%20Liquid%20Glass%2026%2B-111827?style=flat-square&logo=apple&logoColor=white" alt="macOS 13+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%26%20Intel-2563EB?style=flat-square" alt="Universal 2" />
-  <img src="https://img.shields.io/badge/Version-v1.3.4-EA580C?style=flat-square" alt="Version v1.3.4" />
+  <img src="https://img.shields.io/badge/Version-v1.4.2-EA580C?style=flat-square" alt="Version v1.4.2" />
   <img src="https://img.shields.io/badge/Languages-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87%20%7C%20%E6%97%A5%E6%9C%AC%E8%AA%9E%20%7C%20English-7C3AED?style=flat-square" alt="Languages 简体中文 | 日本語 | English" />
   <img src="https://img.shields.io/badge/License-GPL--3.0%20%2F%20Apache--2.0-16A34A?style=flat-square" alt="License GPL-3.0 / Apache-2.0" />
 </p>
 
 <p>
-  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.4/MacOverseas-1.3.4-macOS-Universal.dmg"><img src="assets/btn-download-ja.png" alt="最新リリース v1.3.4 をダウンロード (Universal 2 DMG)" width="368" /></a>
+  <a href="https://github.com/yushu-ing/MacOverseas/releases/download/v1.4.2/MacOverseas-1.4.2-macOS-Universal.dmg"><img src="assets/btn-download-ja.png" alt="最新リリース v1.4.2 をダウンロード (Universal 2 DMG)" width="368" /></a>
 </p>
 
 [📦 全リリース / ZIP](https://github.com/yushu-ing/MacOverseas/releases) · [🌐 Web ガイド](https://yushu-ing.github.io/MacOverseas/) · [✨ 8 つの対応シナリオ](#対応する-8-つの海外機能シナリオ) · [🚀 使い方](#使い方) · [🛡 権限とプライバシー](#権限の範囲リスクおよびプライバシー開示) · [💬 フィードバック](#フィードバックお問い合わせ)
@@ -91,7 +91,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 |---|---|---|---|
 | **Siri AI / Apple Intelligence** | **Apple シリコン限定（Intel 不可）** + **macOS 15.1+**（日本語 / 中国語は **15.4+**） | 中国本土版 `CH/A` は内蔵 `enableMacosAI` で `LL/A` 偽装 + 内蔵海外位置ロック + 海外 Apple Account + プロキシ TUN/PCC | 中国本土版のみ一部調整（海外版は不要） |
 | **Siri ChatGPT 拡張機能** | **Apple シリコン限定（Intel 不可）** + **macOS 15.2+** | Apple Intelligence 前提 + OpenAI 対応地域ノード（香港・中国本土を回避）+ プロセス TUN 経由 | 同上 |
-| **Siri で任意モデル** | **Apple シリコン限定** + **macOS 27.3+ 中国本土 Qwen トラック** | SIP 不要のローカルブリッジで macOS 27.3+ 中国版 Qwen 拡張を **Claude / DeepSeek / GPT / Gemini / 任意の OpenAI・Anthropic 互換モデル**へリアルタイム SSE 接続。ローカル認証のみ。無効な機能と未対応のリクエストは端末内で拒否します（中国地域トラックが必要。詳細は FAQ 参照） | **SIP 無効化不要** |
+| **Siri で任意モデル** | **Apple シリコン限定** + **macOS 27.3（`26C62`）中国本土 Qwen トラック**（`27.3.1+` は OS 側で制限） | SIP 不要のローカルブリッジで macOS 27.3 中国版 Qwen 拡張を **Claude / DeepSeek / GPT / Gemini / 任意の OpenAI・Anthropic 互換モデル**へリアルタイム SSE 接続。ローカル認証のみ。無効な機能と未対応のリクエストは端末内で拒否します（中国地域トラックが必要。詳細は FAQ 参照） | **SIP 無効化不要** |
 | **Apple News & News+** | macOS 13+ | 内蔵エンジンで米国位置＆地域へワンクリック切替（日本語/中国語 UI 維持）+ US/GB/CA/AU 出口検証 | **SIP 無効化不要** |
 | **海外版 Apple マップ & 3D** | macOS 13+ | 内蔵エンジンでサンフランシスコへ切替し海外サーバー・3D 建築・Look Around・海外乗換を有効化（高徳ロゴ除去） | **SIP 無効化不要** |
 | **Spotlight 検索 & 海外天気** | macOS 13+ | システム地域と `countryd` を海外へ切替 + `*.smoot.apple.com` を海外プロキシ経由 | **SIP 無効化不要** |
@@ -107,7 +107,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 
 ## 使い方
 
-1. 上部の青いボタンから最新版の `MacOverseas-1.3.4-macOS-Universal.dmg` をダウンロード（または **[Releases](https://github.com/yushu-ing/MacOverseas/releases)** から `.zip` と SHA-256 チェックサムを取得）し、**`Mac解锁助手.app`** を「アプリケーション」へドラッグします。
+1. 上部の青いボタンから最新版の `MacOverseas-1.4.2-macOS-Universal.dmg` をダウンロード（または **[Releases](https://github.com/yushu-ing/MacOverseas/releases)** から `.zip` と SHA-256 チェックサムを取得）し、**`Mac解锁助手.app`** を「アプリケーション」へドラッグします。
 2. 上部の Gatekeeper 案内に従って起動すると、**パスワード不要で自動的に読み取り専用診断を実行**し、端末の地域コード（中国本土版 `CH/A` / 偽装済み / 海外版）、OS 要件、ネットワーク清浄度、8 機能の準備状況を一目で表示します。
 3. **言語切り替え（日本語 / English / 简体中文）**：macOS のシステム言語へ自動追従します（非中国語・非日本語環境では English を既定表示）。ツールバー右上の言語カプセル（**`日本語` / `EN` / `中文`**）を**左クリックするだけ**で再起動不要で即座に切り替えられます（右クリック、または **「その他 (`…`)」／メニューバー「操作」** から「システムに従う」へ戻すことも可能です）。
 4. **Apple News / 海外版マップ / Spotlight & 天気のみを有効化**：**SIP 無効化不要**。該当タイルをクリックしてワンクリック海外位置設定を実行するだけです。
@@ -118,7 +118,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 ## 主な特長
 
 - **読み取り専用診断 + 6 軸ネットワーク清浄度 + 13% 停止対策**：Apple シリコン（Rosetta 含む）・macOS バージョン＆Beta・ハードウェア地域コード 3 状態・`eligibilityd`（`GREYMATTER` / `AMERICIUM`、macOS 15.4+ 日本語・中国語対応）・`countryd` ロック・旧 `wloc` HTTPS MITM 傍受を自動検出。ツールバーの **「清浄度」** バッジ（`⌘K`）で `0〜100` 点スコアを算出し、`updates.cdn-apple.com` が低速プロキシ経由になってモデル取得が 13% で止まる問題を検知、`DOMAIN-SUFFIX,cdn-apple.com,DIRECT` ルールをワンクリックコピーできます。
-- **日本語 / English / 简体中文 ネイティブ UI ＆ 多言語 AI 連携（`⇧⌘P`）**：システム言語への自動追従に加え、ツールバーの独立言語カプセル（`日本語` / `EN` / `中文`）からワンクリックで即時切替（右クリックまたは「その他 (`…`)」でシステム言語連動メニュー表示）。ホームは 8 つのネイティブ大アイコンタイルで構成され、完了済みステップを自動折りたたみして次の行動に集中できます。Antigravity、ChatGPT、Claude、T3 Code、Cursor、DeepSeek、Kimi、MiniMax などのローカル AI や Web AI を自動認識し、各言語の匿名化プロンプトを自動入力（または任意で自動 ⌘V、**自動送信は一切しません**）。
+- **日本語 / English / 简体中文 ネイティブ UI ＆ 多言語 AI 連携（`⇧⌘P`）**：システム言語への自動追従に加え、右上の **「その他 (`…`)」／メニューバー「操作」→「表示言語 / 语言」** から再起動不要でいつでも言語切替・システム言語連動が可能です。ホームは 8 つのネイティブ大アイコンタイルで構成され、完了済みステップを自動折りたたみして次の行動に集中できます。Antigravity、ChatGPT、Claude、T3 Code、Cursor、DeepSeek、Kimi、MiniMax などのローカル AI や Web AI を自動認識し、各言語の匿名化プロンプトを自動入力（または任意で自動 ⌘V、**自動送信は一切しません**）。
 - **高セキュリティな特権実行エンジン**：内蔵ロケーションヘルパーと `enableMacosAI` 関連 7 ファイルはビルド時に SHA-256 ダイジェストを固定し、特権昇格の前後で二重検証＆シンボリックリンク拒否を実施。起動ロードスクリプトは root 専用の `/Library/Application Support/MacOverseas/` へ配置し、`/usr/local/bin` 経由の権限昇格リスクを排除しています。
 
 ---
@@ -126,8 +126,11 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 ## よくある質問（FAQ）
 
 <details>
-<summary>クリックして展開：よくあるトラブル・技術解説（中国電話番号なしでの Qwen 認証 / 海外版 ChatGPT 直接置換の技術課題とコントリビューター募集 / Apple News の Feed Unavailable / ChatGPT サインイン失敗 / 再起動後にやり直しが必要か / 日本版 Mac の安全性と常駐 / 「詳細…」が表示されない / 旧ロック uchg 解除失敗 / 外付け起動ディスク / シリアル・保証 / タイムゾーン / OS 更新）</summary>
+<summary>クリックして展開：よくあるトラブル・技術解説（macOS 27.3.1+ での Qwen ブリッジ制限 / 中国電話番号なしでの Qwen 認証 / 海外版 ChatGPT 直接置換の技術課題とコントリビューター募集 / Apple News の Feed Unavailable / ChatGPT サインイン失敗 / 再起動後にやり直しが必要か / 日本版 Mac の安全性と常駐 / 「詳細…」が表示されない / 旧ロック uchg 解除失敗 / 外付け起動ディスク / シリアル・保証 / タイムゾーン / OS 更新）</summary>
 
+- **`macOS 27.3.1 (26C91)` 以降へアップデート後、「Siri で任意モデル（Qwen ブリッジ）」でサインイン失敗（Code 4）または Siri が「利用不可」になる場合は？**
+  - **確認済みの OS 仕様変更（#35）**：2026 年 12 月 21 日配信の `macOS 27.3.1 (26C91)` / `iOS 27.3.1 (24C101)` から、`com.apple.anvil`（`HTTPClient`）が **OS 内蔵の読み取り専用ルート証明書（System Root）にアンカーされた TLS 証明書チェーンのみ許可**する検証を追加しました（`Rejecting TLS chain not anchored to a system root` / `-999`）。ローカル CA がキーチェーンで信頼済みでも、トークン交換（`SiriPreferenceExtension` → `oauth2-open.qianwen.com`）とログイン後の Siri 応答（`BlackPowderInferenceExtension` → `prod-yabuli.qianwen.com`）の両方が OS 側で拒否されます。
+  - **対応方針**：内蔵システムルート証明書は SSV と SIP で保護されており、**SIP を有効のままアプリ更新で回避することはできません**（SIP 不要 Qwen ブリッジは `macOS 27.3 (26C62)` のみ対応）。① `27.3.1+` で導入済みの場合は **「安全な復元（`⌘0`）」** または管理画面の **「停止・完全削除」** で公式 Qwen へ戻してください；② `27.3.1` には BoringSSL 脆弱性（`CVE-2026-114015`）等の修正が含まれるため **ダウングレードは非推奨** です；③ 中国本土版 Apple シリコン Mac で海外 AI を使う場合は「Apple Intelligence」内蔵の `RegionSpoof` 解除ルートをご利用ください。
 - **中国の `+86` 電話番号がなくても「Siri で任意モデル」を使えますか？海外版 Mac での暫定手順は？**  
   - 拡張機能名は Qwen のままです。認証、アカウント表示、生成画像の取得は端末内で処理します。公式ログイン、外部トークン、外部画像取得は拒否します。公式ログインを使う場合はブリッジを停止してください。この制御はブリッジが受け取ったリクエストに限られます。
   - 更新前に各サービスのキーを確認し、再入力して保存してください。旧設定から自動で取り込みません。システムキーチェーンへの保存と読み戻しの確認後に旧設定と現在のユーザーの旧キーキャッシュ全体を削除します。管理者認証を取り消した場合は保存しません。その後の起動に失敗しても保存済みの場合があります。更新に失敗した場合は既存のローカル転送が残るため、再試行または削除してください。
@@ -186,7 +189,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 ### 3. 外部通信とプライバシーについて
 
 - 本アプリは分析 SDK や広告 SDK を一切含まず、個人情報を収集・送信しません。
-- 診断時には以下の公開エンドポイントへ必要な読み取り専用リクエストのみを送信します：`api.github.com` / `github.com`（到達性・Star 数確認）、Apple 公開プローブ（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（Fake-IP 判定用の DNS 解決のみ）、`chatgpt.com/cdn-cgi/trace`、および清浄度評価用の `my.ippure.com`（到達不可時は `ipinfo.io` へ自動フォールバック）。
+- 診断およびアップデート確認時には以下の公開エンドポイントへ必要なリクエストのみを送信します：`api.github.com` / `github.com`（到達性・Star 数および GitHub Releases のバージョン確認・更新パッケージ取得、取得時は GitHub 公式 SHA-256 とコード署名を必須検証；任意のカスタム `https://` ミラーを設定した場合も GitHub 公式 SHA-256 検証を強制）、Apple 公開プローブ（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（Fake-IP 判定用の DNS 解決のみ）、`chatgpt.com/cdn-cgi/trace`、および清浄度評価用の `my.ippure.com`（到達不可時は `ipinfo.io` へ自動フォールバック）。
 - モデルの更新と接続テストには入力したキーだけを使い、保存しません。会話、作文、画像認識の送信先は選択したサービスに限定します。OpenAI では `https://api.openai.com/v1` と `store: false` を使用し、[OpenAI のデータ保持規則](https://developers.openai.com/api/docs/guides/your-data) が適用されます。リダイレクト、未対応の要求、無効な機能は拒否し、Qwen には転送しません。
 - 別の画像サービスを指定する場合は専用のキーが必要です。そのサービスに画像用プロンプトを送信します。参照画像は会話と同じサービスに限定し、応答の URL から画像をダウンロードしません。
 - グローバル IP の完全な値はメモリ上で出口比較した直後に `a.b.*.*` へマスクして破棄され、画面表示・診断レポート・AI プロンプトのいずれにも実 IP・正確な緯度経度・パスワード・API キー・購読 URL は含まれません（出口が `CN` またはプロキシなしのローカル直結回線の場合は都市・ISP・ASN も自動的に非表示にします）。
@@ -213,7 +216,7 @@ bash Tools/package.sh         # Universal 2 DMG・ZIP および SHA-256 チェ�
 リリース配布物の整合性は以下のコマンドで検証できます：
 
 ```sh
-shasum -a 256 MacOverseas-1.3.4-macOS-Universal.dmg
+shasum -a 256 MacOverseas-1.4.2-macOS-Universal.dmg
 ```
 
 </details>
@@ -269,6 +272,10 @@ shasum -a 256 MacOverseas-1.3.4-macOS-Universal.dmg
     </td>
   </tr>
 </table>
+
+> **開発を応援する（Yushu Studio 公式ショップ）**：各種 AI 関連サービスをお探しの方は、スタジオ直営の **[Yushu ショップ（shop.xiaoyu.ing）](https://shop.xiaoyu.ing)** もぜひご覧ください。皆さまの応援が本アプリの無料公開・継続メンテナンスの支えになります。
+>
+> **新アプリ・アイデア提案**：作ってほしいツールや開発アイデアがあれば、[`jpay38324@yushu.ing`](mailto:jpay38324@yushu.ing) までメールでお気軽にお送りください（アプリ内の「Starで応援 → 作ってほしいアプリを提案」からもテンプレート付きで送信できます）。
 
 ---
 

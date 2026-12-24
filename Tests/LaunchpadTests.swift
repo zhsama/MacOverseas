@@ -28,7 +28,12 @@ import QuartzCore
             let qqImg = FeedbackAssetLoader.qrImage(named: "qr-qq-channel", ext: "png")
             let wxImg = FeedbackAssetLoader.qrImage(named: "qr-wechat-mp", ext: "jpg")
             let bridgeIcon = FeedbackAssetLoader.bundledImage(named: "icon-multi-ai-bridge", ext: "png")
-            precondition(qqImg != nil && wxImg != nil && bridgeIcon != nil, "bundled QR & multi-AI bridge icon assets must load")
+            let authorAvatar = FeedbackAssetLoader.bundledImage(named: "author-avatar", ext: "jpg")
+            let chuupiAvatar = FeedbackAssetLoader.bundledImage(named: "chuupi-avatar", ext: "png")
+            let studioLogo = FeedbackAssetLoader.bundledImage(named: "icon-studio-yushu", ext: "png")
+            let socialIcons = ["icon-social-wechat", "icon-social-bilibili", "icon-social-x", "icon-social-qq"]
+                .compactMap { FeedbackAssetLoader.bundledImage(named: $0, ext: "png") }
+            precondition(qqImg != nil && wxImg != nil && bridgeIcon != nil && authorAvatar != nil && chuupiAvatar != nil && studioLogo != nil && socialIcons.count == 4, "bundled QR, multi-AI bridge, dual avatars, studio logo & social dock assets must load")
             let qqCI = CIImage(contentsOf: resDir.appendingPathComponent("qr-qq-channel.png"))!
             let wxCI = CIImage(contentsOf: resDir.appendingPathComponent("qr-wechat-mp.jpg"))!
             let qqDecoded = (qrDetector.features(in: qqCI) as? [CIQRCodeFeature])?.compactMap(\.messageString) ?? []
@@ -522,7 +527,28 @@ import QuartzCore
         precondition(app.overlay != nil && findButton("保存并启用免 SIP 桥接", inside: app.overlay!.body) == nil, "clicking QwenBridge tile on non-27.3 Mac must show concise 27.3-only notice")
         click("关闭")
 
+        // Clicking Apple Intelligence first opens the 568x364 OS version selector (27.3+ vs <27.3 feature differences)
+        let chLockedCards = app.state!.appleIntelligenceVersionCards()
+        precondition(chLockedCards.count == 2 && !chLockedCards[0].isCurrentMac && chLockedCards[1].isCurrentMac, "macOS 27.2.1 CH/A must highlight Before 27.3 card as current Mac")
+        precondition(chLockedCards[0].badgeText == "升级可免关 SIP" && chLockedCards[1].badgeText == "当前本机 · macOS 27.2.1", "non-27.3 CH/A version cards must display accurate patch-level badges")
+
         tiles[0].performClick(nil)
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 568 && app.overlay!.body.frame.height == 364, "Apple Intelligence click must open 568x364 OS version selector first")
+        precondition(findButton("选择 27.3 及以上", inside: app.overlay!.body) != nil && findButton("选择 27.3 以下", inside: app.overlay!.body) != nil, "Version selector must expose both 27.3+ and <27.3 CTAs")
+        // Choosing 27.3+ on a <27.3 CH/A Mac explains upgrade path (Software Update) with direct fallback to <27.3 unlock
+        app.lastOpenedExternalURL = nil
+        click("选择 27.3 及以上")
+        precondition(findButton("打开软件更新", inside: app.overlay!.body) != nil && findButton("按 27.3 以下继续", inside: app.overlay!.body) != nil, "Choosing 27.3+ on <27.3 CH/A must offer Software Update + fallback CTA")
+        click("打开软件更新")
+        precondition(app.lastOpenedExternalURL == "x-apple.systempreferences:com.apple.Software-Update-Settings.extension", "Software Update button must open macOS Software Update settings")
+        click("按 27.3 以下继续")
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 468 && findButton("免 SIP 换大模型", inside: app.overlay!.body) == nil, "Fallback CTA must route directly into pure 2-card <27.3 modal")
+        click("关闭")
+
+        // Choosing matching <27.3 version goes straight to the pure 2-card modal & Recovery Mode guide
+        tiles[0].performClick(nil)
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 568 && app.overlay!.body.frame.height == 364)
+        click("选择 27.3 以下")
         let previous = app.overlay!
         precondition(previous.body.frame.width == 468 && findButton("免 SIP 换大模型", inside: previous.body) == nil, "non-27.3 CH/A Apple Intelligence modal must stay pure 2-card without QwenBridge")
         click("软件内直接搞定")
@@ -861,9 +887,10 @@ import QuartzCore
             findButton("纯净度 72 · 较纯净", inside: rootView)!,
             findButton("问题反馈", inside: rootView)!,
             findButton("鼓励作者", inside: rootView)!,
-            findButton("中文", inside: rootView)!,
+            findButton("关于作者", inside: rootView)!,
             findButton("更多", inside: rootView)!,
         ]
+        precondition(findButton("中文", inside: rootView) == nil, "standalone language pill moved into More menu to keep topbar compact")
         precondition(topPills[0].frame.minX >= 84, "topbar must leave clearance for macOS traffic lights")
         for i in 0..<(topPills.count - 1) {
             precondition(topPills[i].frame.maxX + 4 <= topPills[i + 1].frame.minX, "topbar pills must not overlap")
@@ -881,6 +908,12 @@ import QuartzCore
             let availW = topPills[1].bounds.width - 20 - (topPills[1].image?.size.width ?? 0) - 5
             precondition(textW <= availW + 1, "Chinese cleanliness pill label truncated: '\(worstZhLabel)' needs \(textW)px > \(availW)px")
         }
+
+        // Homepage 关于作者 pill opens the 616x372 About & Studio modal directly in 1 click
+        click("关于作者")
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 616 && app.overlay!.body.frame.height == 372, "Homepage 关于作者 pill must open 616x372 About modal directly")
+        click("关闭")
+        precondition(app.overlay == nil && findButton("关于作者", inside: rootView)!.isEnabled)
 
         click("问题反馈")
         precondition(app.overlay != nil)
@@ -909,21 +942,21 @@ import QuartzCore
         click("关闭")
         precondition(app.overlay == nil && findButton("问题反馈", inside: rootView)!.isEnabled)
 
-        // Verify 1-click topbar trilingual toggle (中文 -> 日本語 -> EN -> 中文), right-click 4-item language menu, zero topbar overlap / text clipping, Japanese & English modals, and full restoration to Chinese
-        let langPill = findButton("中文", inside: rootView) as! LaunchActionButton
-        precondition(langPill.contextMenuBuilder?().items.count == 4, "language pill right-click menu must expose Follow System / zh-Hans / ja / en")
-        click("中文")
+        // Verify More-menu language switcher (4 items: Follow System / zh-Hans / ja / en), zero topbar overlap / text clipping, Japanese & English modals, and full restoration to Chinese
+        precondition(app.buildLanguageMenu().items.count == 4, "More menu language submenu must expose Follow System / zh-Hans / ja / en")
+        app.setLanguagePreference(.ja)
         rootView.layoutSubtreeIfNeeded()
-        precondition(AppLanguageManager.current == .ja && app.window.title == "MacOverseas", "1-click topbar 中文 toggle switches to Japanese and updates window title")
+        precondition(AppLanguageManager.current == .ja && app.window.title == "MacOverseas", "Switching to Japanese via More menu updates window title")
 
         let jaTopPills: [NSButton] = [
             findButton("MacGPS 位置", inside: rootView)!,
             findButton("清浄度 72 · 良好", inside: rootView)!,
             findButton("お問合せ", inside: rootView)!,
             findButton("Starで応援", inside: rootView)!,
-            findButton("日本語", inside: rootView)!,
+            findButton("作者紹介", inside: rootView)!,
             findButton("その他", inside: rootView)!,
         ]
+        precondition(findButton("日本語", inside: rootView) == nil, "standalone Japanese language pill moved into More menu")
         precondition(jaTopPills[0].frame.minX >= 84, "Japanese topbar must leave clearance for traffic lights")
         for i in 0..<(jaTopPills.count - 1) {
             precondition(jaTopPills[i].frame.maxX + 4 <= jaTopPills[i + 1].frame.minX, "Japanese topbar pills must not overlap")
@@ -996,18 +1029,19 @@ import QuartzCore
         // 1-click topbar "日本語" toggle to English and verify full English layout, zero truncation/overlap, modals & web AI order
         app.apply(snapshot: readySnap, confirmed: ["gpt.step2"])
         rootView.layoutSubtreeIfNeeded()
-        click("日本語")
+        app.setLanguagePreference(.en)
         rootView.layoutSubtreeIfNeeded()
-        precondition(AppLanguageManager.current == .en && app.window.title == "MacOverseas", "1-click topbar 日本語 toggle switches to English")
+        precondition(AppLanguageManager.current == .en && app.window.title == "MacOverseas", "Switching to English via More menu updates window title")
 
         let enTopPills: [NSButton] = [
             findButton("MacGPS", inside: rootView)!,
             findButton("Purity 72 · Good", inside: rootView)!,
             findButton("Support", inside: rootView)!,
             findButton("Star Repo", inside: rootView)!,
-            findButton("EN", inside: rootView)!,
+            findButton("About", inside: rootView)!,
             findButton("More", inside: rootView)!,
         ]
+        precondition(findButton("EN", inside: rootView) == nil, "standalone English language pill moved into More menu")
         precondition(enTopPills[0].frame.minX >= 84, "English topbar must leave clearance for traffic lights")
         for i in 0..<(enTopPills.count - 1) {
             precondition(enTopPills[i].frame.maxX + 4 <= enTopPills[i + 1].frame.minX, "English topbar pills must not overlap")
@@ -1072,21 +1106,21 @@ import QuartzCore
         click("Close")
         precondition(app.overlay == nil)
 
-        // 1-click topbar "EN" toggle back to Chinese and verify full restoration
-        click("EN")
+        // Switch back to Chinese and verify full restoration
+        app.setLanguagePreference(.zhHans)
         rootView.layoutSubtreeIfNeeded()
         precondition(AppLanguageManager.current == .zhHans && app.window.title == "Mac解锁助手")
         precondition(findButton("MacGPS 定位", inside: rootView) != nil && findButton("问题反馈", inside: rootView) != nil)
 
         // Verify star pill always displays "鼓励作者" / "Starで応援" / "Star Repo" even after user has starred
         prefs.set(true, forKey: "hasStarredAuthorV11")
-        click("中文")
+        app.setLanguagePreference(.ja)
         rootView.layoutSubtreeIfNeeded()
         precondition(findButton("Starで応援", inside: rootView) != nil && findButton("応援に感謝", inside: rootView) == nil, "Japanese star pill must keep 'Starで応援' after starring")
-        click("日本語")
+        app.setLanguagePreference(.en)
         rootView.layoutSubtreeIfNeeded()
         precondition(findButton("Star Repo", inside: rootView) != nil, "English star pill must keep 'Star Repo' after starring")
-        click("EN")
+        app.setLanguagePreference(.zhHans)
         rootView.layoutSubtreeIfNeeded()
         precondition(findButton("鼓励作者", inside: rootView) != nil && findButton("感谢鼓励", inside: rootView) == nil, "Chinese star pill must keep '鼓励作者' after starring")
         prefs.removeObject(forKey: "hasStarredAuthorV11")
@@ -1340,9 +1374,26 @@ import QuartzCore
             precondition(gtw <= gAvail + 1, "路线怎么选？ pill text truncated: \(gtw)px > \(gAvail)px")
         }
 
-        // Dismissing the first-click two-route guide without choosing a route must NOT mark it as seen (prevents accidental Esc bypass)
+        // First Apple Intelligence click on uncommitted 27.3 CH/A opens the 568x364 OS version selector highlighting 27.3+,
+        // and selecting 27.3+ flows cleanly into the 544x326 two-route guide modal; dismissing without choosing a route must NOT mark it seen.
+        let qwenVersionCards = app.state!.appleIntelligenceVersionCards()
+        precondition(qwenVersionCards.count == 2 && qwenVersionCards[0].isCurrentMac && !qwenVersionCards[1].isCurrentMac, "27.3+ CH/A Mac must highlight 27.3+ card as current Mac")
+        precondition(qwenVersionCards[0].badgeText == "当前本机 · macOS 27.3+", "27.3+ Qwen-track card must show consistent 27.3+ current-Mac badge")
+
         tiles[0].performClick(nil)
-        precondition(app.overlay != nil && app.overlay!.body.frame.width == 544 && app.overlay!.body.frame.height == 326, "First Apple Intelligence click on uncommitted 27.3 CH/A must open 544x326 two-route guide modal")
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 568 && app.overlay!.body.frame.height == 364, "First Apple Intelligence click on 27.3+ CH/A must open 568x364 OS version selector first")
+        // Choosing <27.3 on a 27.3+ CH/A Mac shows a clear mismatch notice with both 27.3+ continuation & direct overseas unlock
+        click("选择 27.3 以下")
+        precondition(findButton("按 27.3+ 继续", inside: app.overlay!.body) != nil && findButton("仍走海外版解锁", inside: app.overlay!.body) != nil, "Choosing <27.3 on 27.3+ CH/A must offer 27.3+ continuation and direct overseas escape")
+        click("按 27.3+ 继续")
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 544 && app.overlay!.body.frame.height == 326, "Continuing 27.3+ on uncommitted CH/A must open 544x326 two-route guide modal")
+        click("关闭")
+
+        // Verify clicking 27.3+ directly from version selector also opens 544x326 two-route guide when not yet chosen
+        tiles[0].performClick(nil)
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 568 && app.overlay!.body.frame.height == 364)
+        click("选择 27.3 及以上")
+        precondition(app.overlay != nil && app.overlay!.body.frame.width == 544 && app.overlay!.body.frame.height == 326, "Selecting 27.3+ on uncommitted 27.3 CH/A must transition to 544x326 two-route guide modal")
         click("关闭")
         tiles[2].performClick(nil)
         precondition(app.overlay != nil && app.overlay!.body.frame.width == 544 && app.overlay!.body.frame.height == 326, "Dismissing route guide without picking must keep showing the guide on next AI tile click")
@@ -1352,6 +1403,82 @@ import QuartzCore
         pickNoSIPBtn!.performClick(nil)
         precondition(app.overlay != nil && app.overlay!.body.frame.width == 560 && app.overlay!.body.frame.height == 356, "选免 SIP 路线 must route straight to 560x356 QwenBridge modal")
         click("关闭")
+
+        // Verify trilingual (zh/ja/en) zero-truncation & zero-vertical-overflow on Apple Intelligence version selector & mismatch notices
+        func verifyVersionModalLayout(lang: AppLanguage, expect273Plus: Bool, btn273: String, btnPre273: String, closeTitle: String) {
+            app.showAppleIntelligenceVersionModal()
+            guard let vBody = app.overlay?.body else { fatalError("expected version selector modal in \(lang)") }
+            vBody.layoutSubtreeIfNeeded()
+            precondition(vBody.frame.width == 568 && vBody.frame.height == 364, "version modal geometry must be 568x364")
+            func collectAll<T: NSView>(of type: T.Type, inside root: NSView) -> [T] {
+                var out: [T] = []
+                if let v = root as? T { out.append(v) }
+                for c in root.subviews { out.append(contentsOf: collectAll(of: type, inside: c)) }
+                return out
+            }
+            for tf in collectAll(of: NSTextField.self, inside: vBody) where !tf.isHidden && !tf.stringValue.isEmpty {
+                if tf.lineBreakMode == .byTruncatingTail && tf.frame.height <= 20 {
+                    let neededW = ceil((tf.stringValue as NSString).size(withAttributes: [.font: tf.font!]).width)
+                    precondition(neededW <= tf.frame.width + 2, "version modal single-line label truncated in \(lang): '\(tf.stringValue)' \(neededW)px > \(tf.frame.width)px")
+                } else {
+                    let neededH = ceil(tf.sizeThatFits(NSSize(width: tf.frame.width, height: 200)).height)
+                    precondition(neededH <= tf.frame.height + 2, "version modal wrapping text clipped vertically in \(lang): '\(tf.stringValue)' \(neededH)px > \(tf.frame.height)px")
+                }
+            }
+            for title in [btn273, btnPre273] {
+                guard let btn = findButton(title, inside: vBody) else { fatalError("missing version CTA '\(title)' in \(lang)") }
+                let font = btn.font ?? NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+                let tw = ceil((btn.title as NSString).size(withAttributes: [.font: font]).width)
+                let avail = btn.bounds.width - 20 - (btn.image?.size.width ?? 0) - 5
+                precondition(tw <= avail + 1, "version modal CTA truncated in \(lang): '\(title)' \(tw)px > \(avail)px")
+            }
+            // Click the non-matching version card and verify mismatch notice button widths have zero truncation
+            let mismatchCTA = expect273Plus ? btnPre273 : btn273
+            findButton(mismatchCTA, inside: vBody)!.performClick(nil)
+            guard let noticeBody = app.overlay?.body else { fatalError("expected mismatch notice in \(lang)") }
+            for btn in collectAll(of: LaunchActionButton.self, inside: noticeBody) where btn.frame.height >= 30 {
+                let font = btn.font ?? NSFont.systemFont(ofSize: 13, weight: .medium)
+                let tw = ceil((btn.title as NSString).size(withAttributes: [.font: font]).width)
+                let avail = btn.bounds.width - 20
+                precondition(tw <= avail + 1, "version mismatch notice button truncated in \(lang): '\(btn.title)' \(tw)px > \(avail)px")
+            }
+            click(closeTitle)
+        }
+        let overseasPendingPre273 = makeSnapshot(region: overseas, countrydCombined: ["CN"])
+        let overseasPending273 = SystemEnvironmentSnapshot(
+            hardwareModel: "Mac15,9", architecture: "Apple Silicon (arm64)", isAppleSilicon: true,
+            osVersionString: "Version 27.3 (Build 26C62)", regionClass: overseas,
+            sip: SIPStatusInfo(rawSummary: "Enabled", isEnabled: true, isCustom: false, kextSigningDisabled: false),
+            hasRegionSpoofKext: false, amfiBypassDetected: false, macGPS: nil,
+            detectedProxyClient: .clashYAML, detectedProxyAppName: "Clash Verge", detectedProxyAppPath: nil,
+            primaryLanguage: "en-US", localeIdentifier: "zh-Hans_US", systemRegionCode: "US",
+            countrydPresent: true, countrydLocked: false, countrydCombined: ["CN"], countrydWiFi: ["CN"], countrydGeoIP: ["US"],
+            geoServicesCountryCode: "US", tileGroupStatus: .international,
+            eligibility: .empty, probes: makeProbes()
+        )
+        let snap2731Pending = makeSnapshot(
+            region: .chinaMainland(code: "CH/A"),
+            osVersionString: "Version 27.3.1 (Build 26C91)",
+            kextDisabled: false,
+            eligibility: qwenCHLocked.eligibility
+        )
+        let cards2731 = LaunchpadState(snapshot: snap2731Pending, manualConfirmed: []).appleIntelligenceVersionCards()
+        precondition(cards2731[0].isCurrentMac && cards2731[0].badgeText == "当前本机 · macOS 27.3.1" && cards2731[0].bullets[1].isCaution, "27.3.1 CH/A version card must show patch version 27.3.1 and mark Zero-SIP bridge as restricted")
+        for (testSnap, is273) in [(qwenCHLocked, true), (snap2731Pending, true), (chLockedSIP, false), (overseasPending273, true), (overseasPendingPre273, false)] {
+            app.apply(snapshot: testSnap, confirmed: ["gpt.step2"])
+            for (lang, btn273, btnPre273, closeTitle) in [
+                (AppLanguage.zhHans, "选择 27.3 及以上", "选择 27.3 以下", "关闭"),
+                (AppLanguage.ja, "27.3 以降を選択", "27.3 未満を選択", "閉じる"),
+                (AppLanguage.en, "Choose 27.3+", "Choose < 27.3", "Close"),
+            ] {
+                AppLanguageManager.withLanguage(lang) {
+                    verifyVersionModalLayout(lang: lang, expect273Plus: is273, btn273: btn273, btnPre273: btnPre273, closeTitle: closeTitle)
+                }
+            }
+        }
+        // Restore uncommitted 27.3 CH/A snapshot for subsequent route-guide assertions
+        app.apply(snapshot: qwenCHLocked, confirmed: ["gpt.step2"])
+        rootView.layoutSubtreeIfNeeded()
 
         // Second click on tiles[2] opens QwenBridge modal directly without re-showing the one-time route guide
         tiles[2].performClick(nil)
@@ -1665,7 +1792,7 @@ import QuartzCore
 
         // Japanese localization + header geometry check + QwenBridge 27.3+ tile & Recovery button
         app.apply(snapshot: qwenCHLocked, confirmed: ["gpt.step2"])
-        click("中文")
+        app.setLanguagePreference(.ja)
         rootView.layoutSubtreeIfNeeded()
         precondition(tiles[2].tileID.tileCaption == "Siri で任意モデル" && tiles[2].status == .bridgeReady)
         let jaHeadingLabel = grid.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "何を有効にしますか？" }!
@@ -1746,7 +1873,7 @@ import QuartzCore
         }
         // English localization + header geometry + QwenBridge / outdated helper / disabled Qwen / port conflict checks
         app.apply(snapshot: qwenCHLocked, confirmed: ["gpt.step2"])
-        click("日本語")
+        app.setLanguagePreference(.en)
         rootView.layoutSubtreeIfNeeded()
         precondition(AppLanguageManager.current == .en && tiles[2].tileID.tileCaption == "Any AI for Siri" && tiles[2].status == .bridgeReady)
         let enHeadingLabel = grid.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == "What to unlock?" }!
@@ -1811,6 +1938,91 @@ import QuartzCore
             fatalError("expected English localized portConflict outcome")
         }
 
+        // Issue #35: macOS 27.3.1 (26C91)+ Anvil System Root TLS enforcement gating across zh/ja/en (uninstalled + installed cleanup + overseas/Intel untouched)
+        let snap2731CH = makeSnapshot(
+            region: .chinaMainland(code: "CH/A"),
+            osVersionString: "Version 27.3.1 (Build 26C91)",
+            kextDisabled: false,
+            eligibility: qwenCHLocked.eligibility
+        )
+        let snap2731Installed = makeSnapshot(
+            region: .chinaMainland(code: "CH/A"),
+            osVersionString: "Version 27.3.1 (Build 26C91)",
+            kextDisabled: false,
+            eligibility: qwenCHLocked.eligibility,
+            qwenBridge: healthyBridge,
+            systemQwenExtension: .enabled
+        )
+        let snap2731Overseas = makeSnapshot(
+            region: .nativeOverseas(code: "LL/A"),
+            osVersionString: "Version 27.3.1 (Build 26C91)"
+        )
+        let snap2731Intel = makeSnapshot(
+            region: .chinaMainland(code: "CH/A"),
+            isArm64: false,
+            osVersionString: "Version 27.3.1 (Build 26C91)",
+            eligibility: qwenCHLocked.eligibility
+        )
+        precondition(LaunchpadState(snapshot: snap2731Overseas, manualConfirmed: []).status(forTile: .qwenBridge) == .bridgeNotNeeded, "27.3.1 overseas Mac must remain bridgeNotNeeded")
+        precondition(LaunchpadState(snapshot: snap2731Intel, manualConfirmed: []).status(forTile: .qwenBridge) == .bridgeOSOnly, "27.3.1 Intel Mac must remain bridgeOSOnly")
+
+        for (lang, blockedLbl, removeLbl, overseasBtnTitle, manageRemoveTitle, stopCleanupTitle, closeTitle, modalSubNeedle) in [
+            (AppLanguage.zhHans, "27.3.1 受限", "27.3.1 需清理", "改走海外解锁", "去停用并清理", "停用并彻底清理", "关闭", "拒绝本地 CA"),
+            (AppLanguage.ja, "27.3.1 制限", "27.3.1 要削除", "海外解除へ", "停止・削除へ", "停止・完全削除", "閉じる", "独自 CA を拒否"),
+            (AppLanguage.en, "27.3.1 Blocked", "Remove (27.3.1)", "Overseas Unlock", "Manage & Remove", "Stop & Remove", "Close", "blocks local CAs"),
+        ] {
+            AppLanguageManager.withLanguage(lang) {
+                // (a) Uninstalled 27.3.1 CH/A: calm blocked badge, no route guide pill, no 3-card bridge chooser, overseas CTA fits cleanly
+                app.apply(snapshot: snap2731CH, confirmed: [])
+                rootView.layoutSubtreeIfNeeded()
+                precondition(tiles[2].status == .bridgeOSBlocked(installed: false) && tiles[2].status?.label == blockedLbl, "27.3.1 uninstalled CH/A tile must show \(blockedLbl) in \(lang)")
+                precondition(app.state?.shouldOfferAIRouteGuide == false, "27.3.1 CH/A must disable shouldOfferAIRouteGuide in \(lang)")
+                precondition(tiles[0].status == .remaining(1), "27.3.1 CH/A Apple Intelligence tile must use standard remaining(1), not overseasRemaining, in \(lang)")
+                let batch2731 = app.state?.buildAIHandoff(for: nil) ?? ""
+                precondition(!batch2731.contains("免 SIP 千问桥接") && !batch2731.contains("Zero-SIP Qwen Bridge") && !batch2731.contains("SIP 不要ブリッジを使用"), "27.3.1 batch AI handoff must not recommend blocked QwenBridge in \(lang)")
+                tiles[2].performClick(nil)
+                guard let blockedBody = app.overlay?.body,
+                      let goOverseasBtn = findButton(overseasBtnTitle, inside: blockedBody),
+                      let dismissBtn = findButton(closeTitle, inside: blockedBody) else {
+                    fatalError("27.3.1 blocked notice missing expected buttons in \(lang)")
+                }
+                for b in [goOverseasBtn, dismissBtn] {
+                    let f = b.font ?? NSFont.systemFont(ofSize: 13, weight: .medium)
+                    let tw = ceil((b.title as NSString).size(withAttributes: [.font: f]).width)
+                    precondition(tw <= b.frame.width - 14, "27.3.1 blocked notice button truncated in \(lang): '\(b.title)' \(tw)px > \(b.frame.width - 14)px")
+                }
+                goOverseasBtn.performClick(nil)
+                precondition(app.overlay != nil && app.overlay!.body.frame.width == 468, "27.3.1 改走海外解锁 CTA must jump straight to 468pt overseas choice modal in \(lang)")
+                click(closeTitle)
+
+                // (b) Installed 27.3.1 CH/A (upgraded from 27.3): orange cleanup badge, AI/ChatGPT no longer falsely satisfied, modal warns cleanly without subtitle truncation
+                app.apply(snapshot: snap2731Installed, confirmed: ["gpt.step2"])
+                rootView.layoutSubtreeIfNeeded()
+                precondition(tiles[2].status == .bridgeOSBlocked(installed: true) && tiles[2].status?.label == removeLbl, "27.3.1 installed CH/A tile must show \(removeLbl) in \(lang)")
+                precondition(tiles[0].status != .bridgeCovered, "27.3.1 installed bridge must NOT mark Apple Intelligence as bridgeCovered in \(lang)")
+                precondition(tiles[1].status != .available, "27.3.1 installed bridge must NOT mark ChatGPT Extension as available in \(lang)")
+                tiles[2].performClick(nil)
+                guard let removeBody = app.overlay?.body,
+                      let manageBtn = findButton(manageRemoveTitle, inside: removeBody) else {
+                    fatalError("27.3.1 installed notice missing '\(manageRemoveTitle)' in \(lang)")
+                }
+                let mf = manageBtn.font ?? NSFont.systemFont(ofSize: 13, weight: .medium)
+                let mtw = ceil((manageBtn.title as NSString).size(withAttributes: [.font: mf]).width)
+                precondition(mtw <= manageBtn.frame.width - 14, "27.3.1 manage button truncated in \(lang): '\(manageBtn.title)' \(mtw)px > \(manageBtn.frame.width - 14)px")
+                manageBtn.performClick(nil)
+                guard let modalBody = app.overlay?.body else { fatalError("expected QwenBridge modal from 27.3.1 cleanup notice in \(lang)") }
+                precondition(findButton(stopCleanupTitle, inside: modalBody) != nil, "27.3.1 QwenBridge modal must expose '\(stopCleanupTitle)' in \(lang)")
+                let modalFields = collectSubviews(of: NSTextField.self, inside: modalBody)
+                if let warnSub = modalFields.first(where: { $0.stringValue.contains(modalSubNeedle) }) {
+                    let neededW = ceil(warnSub.sizeThatFits(NSSize(width: 2000, height: 24)).width)
+                    precondition(neededW <= warnSub.frame.width + 2, "27.3.1 modal subtitle truncated in \(lang): \(neededW) > \(warnSub.frame.width)")
+                } else {
+                    fatalError("expected 27.3.1 warning subtitle containing '\(modalSubNeedle)' in \(lang)")
+                }
+                click(closeTitle)
+            }
+        }
+
         // Issue #10 follow-up: .needsRecoveryMode must surface gate-specific notice + View Log instead of silently looping back to the 3-step modal
         for (lang, guideBtnTitle, logBtnTitle, modalRetryTitle, closeTitle, summaryNeedle) in [
             (AppLanguage.zhHans, "查看恢复模式 3 步", "查看日志", "已完成上述 2 步？直接一键安装", "关闭", "3rd Party Kexts: Disabled"),
@@ -1849,7 +2061,7 @@ import QuartzCore
             }
         }
 
-        click("EN")
+        app.setLanguagePreference(.zhHans)
         rootView.layoutSubtreeIfNeeded()
         precondition(AppLanguageManager.current == .zhHans && app.window.title == "Mac解锁助手")
 
@@ -1892,7 +2104,374 @@ import QuartzCore
         let relayStep2 = relayTUNCNState.remainingSteps(for: .privateRelay).first { $0.id == "relay.step2" }!
         precondition(relayTUNCNState.nextAction(for: relayStep2).summary.contains("ls.apple.com"), "relay.step2 TUN+CN exit must point to ls.apple.com")
 
-        print("PASS: all-in-one SHA-256 verification, RegionSpoof parser, built-in location/CH-A flows, star milestone flows, trilingual (zh/ja/en) i18n/layout checks, and 8-tile 4x2 (incl. QwenBridge) + header recovery UI tests passed.")
+        // MARK: - Auto-Updater Tests (Magpie-inspired Semver, Mirror, SHA-256, Atomic RENAME_SWAP, Relaunch & Trilingual UI)
+        precondition(AppUpdateSemver.isNewer("v1.3.5", than: "1.3.4"), "1.3.5 > 1.3.4")
+        precondition(AppUpdateSemver.isNewer("2.0.0", than: "1.9.9"), "2.0.0 > 1.9.9")
+        precondition(AppUpdateSemver.isNewer("1.4.0", than: "1.4.0-beta.2"), "stable > prerelease")
+        precondition(AppUpdateSemver.isNewer("1.4.0-beta.10", than: "1.4.0-beta.9"), "numeric prerelease ordering")
+        precondition(!AppUpdateSemver.isNewer("1.3.4", than: "1.3.4"), "equal versions not newer")
+        precondition(!AppUpdateSemver.isNewer("1.3.3", than: "1.3.4"), "older version not newer")
+        precondition(AppUpdateSemver.isReleaseVersion("1.3.5"), "normal semver is release")
+        precondition(!AppUpdateSemver.isReleaseVersion("1.3.5-dirty"), "dirty build is not release")
+        precondition(!AppUpdateSemver.isReleaseVersion("1.3.5-3-g0bcb2cc"), "git describe build is not release")
+
+        // Mirror validation & GitHub-only host rewrite guard
+        if case .success(let emptyM) = AppUpdateMirror.normalizeAndValidate("   ") {
+            precondition(emptyM.isEmpty, "blank mirror normalizes to empty")
+        } else { fatalError("blank mirror must succeed") }
+        if case .success(let normM) = AppUpdateMirror.normalizeAndValidate("https://mirror.example") {
+            precondition(normM == "https://mirror.example/", "mirror must append trailing slash")
+        } else { fatalError("valid https mirror must succeed") }
+        if case .failure = AppUpdateMirror.normalizeAndValidate("http://mirror.example/") {} else {
+            fatalError("insecure http:// mirror must be rejected")
+        }
+        if case .failure = AppUpdateMirror.normalizeAndValidate("https://mirror.example/ bad") {} else {
+            fatalError("whitespace in mirror must be rejected")
+        }
+        precondition(
+            AppUpdateMirror.apply(prefix: "https://m.example/", to: "https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-macOS-Universal.zip")
+                == "https://m.example/https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-macOS-Universal.zip",
+            "github.com release download must be prefixed by mirror"
+        )
+        precondition(
+            AppUpdateMirror.apply(prefix: "https://m.example/", to: "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/123")
+                == "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/123",
+            "api.github.com must never be rewritten through third-party mirrors"
+        )
+        precondition(
+            AppUpdateMirror.apply(prefix: "https://m.example/", to: "https://example.com/file.zip") == "https://example.com/file.zip",
+            "non-GitHub hosts must not be rewritten"
+        )
+
+        // GitHub Release JSON + SHA256.txt + Markdown release notes parser
+        let sampleZipSHA = "05ef81d5eaceed07f0e775cc8251d691c8895e0e60fb3a634ce3cf611711c379"
+        let sampleReleaseJSON = """
+        {
+          "tag_name": "v1.3.5",
+          "name": "v1.3.5 — 自动更新与体验升级",
+          "html_url": "https://github.com/yushu-ing/MacOverseas/releases/tag/v1.3.5",
+          "body": "## 更新亮点\\n\\n### 1. 应用内自动更新\\n- 支持 **SHA-256** 与签名校验\\n- 原子替换并保留 [MacGPS](https://github.com/chuupiAye/macgps) 备份\\n\\n---\\n\\n## SHA-256 校验值\\n```text\\n\(sampleZipSHA)  MacOverseas-1.3.5-macOS-Universal.zip\\n```",
+          "assets": [
+            {
+              "name": "MacOverseas-1.3.5-macOS-Universal.zip",
+              "url": "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/999001",
+              "browser_download_url": "https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-macOS-Universal.zip",
+              "size": 4123456,
+              "digest": "sha256:\(sampleZipSHA)"
+            },
+            {
+              "name": "MacOverseas-1.3.5-SHA256.txt",
+              "url": "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/999002",
+              "browser_download_url": "https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-SHA256.txt",
+              "size": 208
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        guard let parsedRelease = AppUpdateReleaseParser.parseGitHubReleaseJSON(sampleReleaseJSON) else {
+            fatalError("failed to parse valid GitHub release JSON")
+        }
+        precondition(parsedRelease.version == "1.3.5" && parsedRelease.checksumTrustedByGitHub, "parsed release must trust GitHub digest")
+        precondition(parsedRelease.zipAsset?.sha256 == sampleZipSHA && parsedRelease.zipAsset?.apiAssetURL?.contains("/releases/assets/999001") == true, "parsed zip asset must preserve digest and API route")
+        precondition(!parsedRelease.notes.contains(sampleZipSHA) && parsedRelease.notes.contains("应用内自动更新") && parsedRelease.notes.contains("MacGPS"), "release notes formatter must strip SHA footer and format markdown cleanly")
+        precondition(
+            AppUpdateReleaseParser.parseSHA256Sums("\(sampleZipSHA)  MacOverseas-1.3.5-macOS-Universal.zip\n", filename: "MacOverseas-1.3.5-macOS-Universal.zip") == sampleZipSHA,
+            "SHA256.txt standard format must parse"
+        )
+        precondition(
+            AppUpdateReleaseParser.parseSHA256Sums("\(sampleZipSHA) *MacOverseas-1.3.5-macOS-Universal.zip\n", filename: "MacOverseas-1.3.5-macOS-Universal.zip") == sampleZipSHA,
+            "SHA256.txt binary-star format must parse"
+        )
+        precondition(AppUpdateReleaseParser.parseSHA256Sums("short  MacOverseas-1.3.5-macOS-Universal.zip", filename: "MacOverseas-1.3.5-macOS-Universal.zip") == nil, "malformed SHA must be rejected")
+        precondition(AppUpdateReleaseParser.extractTagFromRedirectLocation("https://github.com/yushu-ing/MacOverseas/releases/tag/v1.3.5?foo=bar") == "v1.3.5", "redirect tag extraction must work")
+
+        // Real filesystem test: mock signed .app bundles -> zip -> stageVerifiedZip -> RENAME_SWAP -> retired cleanup (zero sudo)
+        let updTmpRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MacOverseasUpdaterTest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: updTmpRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: updTmpRoot) }
+
+        func buildMockSignedBundle(at dir: URL, version: String, bundleID: String = AppBundleUpdater.expectedBundleID, sign: Bool = true) throws -> URL {
+            let appURL = dir.appendingPathComponent("Mac解锁助手.app", isDirectory: true)
+            let macOSDir = appURL.appendingPathComponent("Contents/MacOS", isDirectory: true)
+            let helpersDir = appURL.appendingPathComponent("Contents/Helpers", isDirectory: true)
+            try FileManager.default.createDirectory(at: macOSDir, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: helpersDir, withIntermediateDirectories: true)
+            let trueURL = URL(fileURLWithPath: "/usr/bin/true")
+            try FileManager.default.copyItem(at: trueURL, to: macOSDir.appendingPathComponent("MacOverseas"))
+            try FileManager.default.copyItem(at: trueURL, to: helpersDir.appendingPathComponent("MacLocationHelper"))
+            try FileManager.default.copyItem(at: trueURL, to: helpersDir.appendingPathComponent("MacQwenBridgeHelper"))
+            let plistXML = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>\(bundleID)</string>
+            <key>CFBundleName</key><string>Mac解锁助手</string>
+            <key>CFBundleExecutable</key><string>MacOverseas</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>\(version)</string>
+            <key>CFBundleVersion</key><string>13</string>
+            </dict></plist>
+            """
+            try plistXML.write(to: appURL.appendingPathComponent("Contents/Info.plist"), atomically: true, encoding: .utf8)
+            if sign {
+                let cs = Process()
+                cs.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+                cs.arguments = ["--force", "--deep", "--sign", "-", appURL.path]
+                cs.standardOutput = Pipe()
+                cs.standardError = Pipe()
+                try cs.run()
+                cs.waitUntilExit()
+                precondition(cs.terminationStatus == 0, "mock codesign must succeed")
+            }
+            return appURL
+        }
+
+        func zipBundle(_ appURL: URL, to zipURL: URL) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", appURL.path, zipURL.path]
+            p.standardOutput = Pipe()
+            p.standardError = Pipe()
+            try p.run()
+            p.waitUntilExit()
+            precondition(p.terminationStatus == 0, "mock ditto zip must succeed")
+        }
+
+        let liveDir = updTmpRoot.appendingPathComponent("LiveApps", isDirectory: true)
+        let buildDir135 = updTmpRoot.appendingPathComponent("Build135", isDirectory: true)
+        let buildDirBadID = updTmpRoot.appendingPathComponent("BuildBadID", isDirectory: true)
+        let buildDirUnsigned = updTmpRoot.appendingPathComponent("BuildUnsigned", isDirectory: true)
+        for d in [liveDir, buildDir135, buildDirBadID, buildDirUnsigned] {
+            try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        }
+        let installedBundle = try buildMockSignedBundle(at: liveDir, version: "1.3.4")
+        let fresh135Bundle = try buildMockSignedBundle(at: buildDir135, version: "1.3.5")
+        let goodZip = updTmpRoot.appendingPathComponent("MacOverseas-1.3.5-macOS-Universal.zip")
+        try zipBundle(fresh135Bundle, to: goodZip)
+        let goodZipSHA = try AppUpdateDownloader.sha256OfFile(at: goodZip)
+        precondition(AppUpdateReleaseParser.isValidSHA256Hex(goodZipSHA), "computed zip SHA-256 must be 64 hex")
+
+        // Negative security checks: mismatched bundle ID, mismatched version, and unsigned bundle must all be refused
+        let badIDBundle = try buildMockSignedBundle(at: buildDirBadID, version: "1.3.5", bundleID: "com.evil.impostor")
+        let badIDZip = updTmpRoot.appendingPathComponent("bad-id.zip")
+        try zipBundle(badIDBundle, to: badIDZip)
+        do {
+            _ = try AppBundleUpdater.stageVerifiedZip(badIDZip, expectedVersion: "1.3.5", currentBundleURL: installedBundle)
+            fatalError("mismatched CFBundleIdentifier must be rejected")
+        } catch AppUpdateError.invalidBundle {}
+
+        do {
+            _ = try AppBundleUpdater.stageVerifiedZip(goodZip, expectedVersion: "1.3.9", currentBundleURL: installedBundle)
+            fatalError("mismatched target version must be rejected")
+        } catch AppUpdateError.invalidBundle {}
+
+        let unsignedBundle = try buildMockSignedBundle(at: buildDirUnsigned, version: "1.3.5", sign: false)
+        let unsignedZip = updTmpRoot.appendingPathComponent("unsigned.zip")
+        try zipBundle(unsignedBundle, to: unsignedZip)
+        do {
+            _ = try AppBundleUpdater.stageVerifiedZip(unsignedZip, expectedVersion: "1.3.5", currentBundleURL: installedBundle)
+            fatalError("unsigned bundle must fail codesign verification")
+        } catch AppUpdateError.signatureInvalid {}
+
+        // Positive end-to-end staging -> RENAME_SWAP -> retired slot check -> lsof cleanup
+        let goodZipCopy = updTmpRoot.appendingPathComponent("copy-1.3.5.zip")
+        try FileManager.default.copyItem(at: goodZip, to: goodZipCopy)
+        let stagedPayload = try AppBundleUpdater.stageVerifiedZip(goodZipCopy, expectedVersion: "1.3.5", currentBundleURL: installedBundle)
+        precondition(stagedPayload.lastPathComponent == "payload" && stagedPayload.pathExtension.isEmpty, "staged bundle must not end in .app (Magpie #3965)")
+        precondition(AppBundleUpdater.readInfoPlistString(in: stagedPayload, key: "CFBundleShortVersionString") == "1.3.5", "staged payload must contain 1.3.5")
+
+        try AppBundleUpdater.installStaged(stagedPayload, replacing: installedBundle)
+        precondition(AppBundleUpdater.readInfoPlistString(in: installedBundle, key: "CFBundleShortVersionString") == "1.3.5", "installed bundle must now be 1.3.5 after RENAME_SWAP")
+        let retiredSlot0 = liveDir.appendingPathComponent(".macoverseas-old/0")
+        precondition(FileManager.default.fileExists(atPath: retiredSlot0.path), "old running bundle must be retired to .macoverseas-old/0 (Magpie #2362/#8280)")
+        precondition(AppBundleUpdater.readInfoPlistString(in: retiredSlot0, key: "CFBundleShortVersionString") == "1.3.4", "retired slot 0 must preserve 1.3.4")
+        precondition(!FileManager.default.fileExists(atPath: liveDir.appendingPathComponent(".macoverseas-update").path), "staging dir must be cleaned after swap")
+
+        AppBundleUpdater.cleanupRetiredBundles(near: installedBundle)
+        precondition(!FileManager.default.fileExists(atPath: liveDir.appendingPathComponent(".macoverseas-old").path), "unused retired bundle must be cleaned up cleanly when no process runs from it")
+
+        // Stuck detection + relaunch script & admin swap script safety
+        precondition(AppBundleUpdater.stuckReason(for: URL(fileURLWithPath: "/private/var/folders/xx/AppTranslocation/ABC/d/Mac解锁助手.app")) == .translocated, "AppTranslocation path must be detected")
+        let relaunchScript = AppBundleUpdater.buildRelaunchScript(pid: 4242, bundleURL: URL(fileURLWithPath: "/Applications/Mac's 解锁助手.app"), logURL: URL(fileURLWithPath: "/tmp/relaunch.log"))
+        precondition(relaunchScript.contains("kill -0 4242") && relaunchScript.contains("/usr/bin/open -n") && relaunchScript.contains("Mac'\\''s 解锁助手.app") && relaunchScript.contains("exec "), "relaunch script must properly quote, retry open -n, and fall back to exec")
+        let adminScript = AppBundleUpdater.buildAdminSwapScript(
+            stagedPayloadURL: URL(fileURLWithPath: "/tmp/stage/payload"),
+            bundleURL: URL(fileURLWithPath: "/Applications/Mac解锁助手.app"),
+            oldSlotURL: URL(fileURLWithPath: "/Applications/.macoverseas-old/0"),
+            staleRetiredURLs: [URL(fileURLWithPath: "/Applications/.macoverseas-old/1")]
+        )
+        precondition(adminScript.contains("/usr/bin/ditto") && adminScript.contains("else /bin/mv") && adminScript.contains("/Applications/.macoverseas-old/1"), "admin swap script must copy safely, roll back on error, and prune stale slots")
+
+        // Trilingual UI & Layout Checks for Header Update Pill + Liquid Glass Update Modal (zh-Hans / ja / en)
+        let mockNewRelease = AppUpdateRelease(
+            tagName: "v1.3.5",
+            version: "1.3.5",
+            title: "v1.3.5",
+            notes: "更新亮点\n• 支持应用内 SHA-256 校验与原子重启更新",
+            releasePageURL: "https://github.com/yushu-ing/MacOverseas/releases/tag/v1.3.5",
+            zipAsset: AppUpdateAsset(
+                name: "MacOverseas-1.3.5-macOS-Universal.zip",
+                browserDownloadURL: "https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-macOS-Universal.zip",
+                apiAssetURL: "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/999001",
+                size: 4_123_456,
+                sha256: sampleZipSHA
+            ),
+            sha256AssetURL: nil,
+            sha256AssetAPIURL: nil,
+            checksumTrustedByGitHub: true,
+            discoveredViaMirror: false
+        )
+        let mockMirrorOnlyRelease = AppUpdateRelease(
+            tagName: "v1.3.5",
+            version: "1.3.5",
+            title: "v1.3.5",
+            notes: "",
+            releasePageURL: "https://github.com/yushu-ing/MacOverseas/releases/tag/v1.3.5",
+            zipAsset: nil,
+            sha256AssetURL: nil,
+            sha256AssetAPIURL: nil,
+            checksumTrustedByGitHub: false,
+            discoveredViaMirror: true
+        )
+
+        let assertNoModalButtonTruncation: (AppLanguage, String) -> Void = { lang, stateLabel in
+            guard let body = app.overlay?.body else { fatalError("expected update modal overlay for \(stateLabel) in \(lang)") }
+            for btn in collectSubviews(of: LaunchActionButton.self, inside: body) {
+                guard !btn.title.isEmpty else { continue }
+                let font = btn.font ?? NSFont.systemFont(ofSize: 13, weight: .medium)
+                let tw = ceil((btn.title as NSString).size(withAttributes: [.font: font]).width)
+                let iconW = btn.image?.size.width ?? 0
+                let gap: CGFloat = (btn.image != nil && !btn.title.isEmpty) ? 5 : 0
+                let availW = btn.bounds.width - 20 - iconW - gap
+                precondition(tw <= availW + 1, "update modal button truncated in \(lang) [\(stateLabel)]: '\(btn.title)' needs \(tw)px > \(availW)px (width=\(btn.bounds.width))")
+            }
+        }
+
+        for (lang, pref) in [(AppLanguage.zhHans, AppLanguagePreference.zhHans), (.ja, .ja), (.en, .en)] {
+            app.setLanguagePreference(pref)
+            app.updater.skippedVersion = nil
+            app.updater.mirrorPrefix = ""
+            app.testStuckReasonOverride = nil
+
+            // 1) Header pill alongside BOTH statusBadge AND routeGuideButton on 27.3+ China Mac (tightest width scenario!)
+            app.apply(snapshot: qwenCHLocked, confirmed: [])
+            app.updater.setTestState(.available(mockNewRelease))
+            rootView.layoutSubtreeIfNeeded()
+            let pills = collectSubviews(of: LaunchActionButton.self, inside: rootView).filter { !$0.isHidden && $0.frame.origin.y == 80 }
+            precondition(pills.count == 2, "expected both routeGuideButton and updatePillButton visible at y=80 in \(lang), got \(pills.count)")
+            let sortedPills = pills.sorted { $0.frame.minX < $1.frame.minX }
+            precondition(sortedPills[0].frame.maxX + 4 <= sortedPills[1].frame.minX, "routeGuideButton and updatePillButton overlap in \(lang)")
+            precondition(sortedPills[1].frame.maxX <= 424, "updatePillButton overflows into recoveryButton zone in \(lang): maxX=\(sortedPills[1].frame.maxX)")
+            for pill in sortedPills {
+                let f = pill.font ?? NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+                let tw = ceil((pill.title as NSString).size(withAttributes: [.font: f]).width)
+                let avail = pill.bounds.width - 20 - (pill.image?.size.width ?? 0) - 5
+                precondition(tw <= avail + 1, "header y=80 pill truncated in \(lang): '\(pill.title)' needs \(tw)px > \(avail)px")
+            }
+
+            // 2) Modal states zero truncation check
+            app.updater.setTestState(.upToDate(currentVersion: appVersionString, checkedAt: Date()))
+            app.openUpdateModal(triggerCheck: false)
+            assertNoModalButtonTruncation(lang, "upToDate")
+
+            app.updater.setTestState(.available(mockNewRelease))
+            assertNoModalButtonTruncation(lang, "available")
+
+            app.testStuckReasonOverride = .translocated
+            app.openUpdateModal(triggerCheck: false)
+            assertNoModalButtonTruncation(lang, "available-stuck")
+            app.testStuckReasonOverride = nil
+
+            app.updater.setTestState(.available(mockMirrorOnlyRelease))
+            assertNoModalButtonTruncation(lang, "available-mirrorOnly")
+
+            app.updater.setTestState(.downloading(release: mockNewRelease, step: .downloading, doneBytes: 1_800_000, totalBytes: 4_123_456, bytesPerSecond: 1_250_000))
+            assertNoModalButtonTruncation(lang, "downloading")
+
+            app.updater.setTestState(.readyToInstall(release: mockNewRelease, stagedURL: stagedPayload, bundleURL: installedBundle))
+            assertNoModalButtonTruncation(lang, "readyToInstall")
+
+            app.updater.setTestState(.failed(message: AppUpdateError.checksumMismatch(mirrorUsed: "https://m.example/").localizedDescription, release: mockNewRelease, mirrorUsed: "https://m.example/", canRetryDirect: true))
+            assertNoModalButtonTruncation(lang, "failed-mirror")
+
+            // 3) Skipping available version hides header pill cleanly
+            app.updater.setTestState(.available(mockNewRelease))
+            app.updater.skipCurrentAvailableVersion()
+            precondition(!app.updater.shouldShowHeaderPill, "skipping v1.3.5 must hide header update pill in \(lang)")
+
+            app.updater.setTestState(.upToDate(currentVersion: appVersionString, checkedAt: Date()))
+            click(lang == .zhHans ? "好的" : "OK")
+
+            // 4) Upgraded About modal (dual avatars + 4 social dock + yushu.ing hero + 5 project rows + full-width Yushu Shop support banner) zero truncation & copy actions
+            app.showAbout()
+            guard let aboutBody = app.overlay?.body else { fatalError("expected upgraded About modal in \(lang)") }
+            aboutBody.layoutSubtreeIfNeeded()
+            precondition(aboutBody.frame.width == 616 && aboutBody.frame.height == 372, "About modal must fit 700x396 main window cleanly at 616x372 in \(lang)")
+            let avatarBtns = collectSubviews(of: AboutAvatarButton.self, inside: aboutBody)
+            let heroBtns = collectSubviews(of: AboutWebsiteHeroButton.self, inside: aboutBody)
+            let shopBtns = collectSubviews(of: AboutShopBannerButton.self, inside: aboutBody)
+            let dockBtns = collectSubviews(of: AboutSocialDockButton.self, inside: aboutBody)
+            let linkRows = collectSubviews(of: AboutLinkRowButton.self, inside: aboutBody)
+            precondition(avatarBtns.count == 2 && heroBtns.count == 1 && shopBtns.count == 1 && dockBtns.count == 4 && linkRows.count == 5, "About modal must render 2 avatars, 1 prominent website hero, 1 studio shop support banner, 4 social dock buttons and 5 project/contact rows in \(lang)")
+            assertNoModalButtonTruncation(lang, "about")
+            for hero in heroBtns {
+                precondition(hero.heroTitleDisplayWidth >= hero.heroTitleNeededWidth, "About website hero title truncated in \(lang): \(hero.heroTitleNeededWidth)px > \(hero.heroTitleDisplayWidth)px")
+                precondition(hero.heroCTADisplayWidth >= hero.heroCTANeededWidth, "About website hero CTA truncated in \(lang): \(hero.heroCTANeededWidth)px > \(hero.heroCTADisplayWidth)px")
+            }
+            for shop in shopBtns {
+                precondition(shop.shopTitleDisplayWidth >= shop.shopTitleNeededWidth, "About shop banner title truncated in \(lang): \(shop.shopTitleNeededWidth)px > \(shop.shopTitleDisplayWidth)px")
+                precondition(shop.shopTagDisplayWidth >= shop.shopTagNeededWidth, "About shop banner tag truncated in \(lang): \(shop.shopTagNeededWidth)px > \(shop.shopTagDisplayWidth)px")
+                precondition(shop.shopDomainDisplayWidth >= shop.shopDomainNeededWidth, "About shop banner domain truncated in \(lang): \(shop.shopDomainNeededWidth)px > \(shop.shopDomainDisplayWidth)px")
+                precondition(shop.shopSubDisplayWidth >= shop.shopSubNeededWidth, "About shop banner subtitle truncated in \(lang): \(shop.shopSubNeededWidth)px > \(shop.shopSubDisplayWidth)px")
+                precondition(shop.shopCTADisplayWidth >= shop.shopCTANeededWidth, "About shop banner CTA truncated in \(lang): \(shop.shopCTANeededWidth)px > \(shop.shopCTADisplayWidth)px")
+            }
+            for dock in dockBtns {
+                precondition(dock.dockSubDisplayWidth + 1 >= dock.dockSubNeededWidth, "About social dock subtitle truncated in \(lang): \(dock.dockSubNeededWidth)px > \(dock.dockSubDisplayWidth)px")
+            }
+            for row in linkRows {
+                precondition(row.titleDisplayWidth >= row.titleNeededWidth, "About link row title truncated in \(lang): '\(row.rowTitle)' needs \(row.titleNeededWidth)px > \(row.titleDisplayWidth)px")
+                precondition(row.metaDisplayWidth >= row.metaNeededWidth, "About link row meta truncated in \(lang): '\(row.rowMeta)' needs \(row.metaNeededWidth)px > \(row.metaDisplayWidth)px")
+            }
+            dockBtns[0].performClick(nil)
+            precondition(board.string(forType: .string) == LocalSystemInspector.authorWechatAccount, "About WeChat dock must copy 小宇黑科技")
+            dockBtns[3].performClick(nil)
+            precondition(board.string(forType: .string) == LocalSystemInspector.authorQQNumber, "About QQ dock must copy 1362771823")
+            app.lastOpenedExternalURL = nil
+            avatarBtns[1].performClick(nil)
+            precondition(app.lastOpenedExternalURL == LocalSystemInspector.chuupiXProfileURL && LocalSystemInspector.chuupiXProfileURL == "https://x.com/sanvalleys", "Clicking Chuupiayi avatar in About modal must open https://x.com/sanvalleys in \(lang)")
+            linkRows[4].performClick(nil)
+            precondition(board.string(forType: .string) == LocalSystemInspector.authorFeedbackEmail, "About email row must copy hi@yushu.ing")
+            click(lang == .zhHans ? "关闭" : (lang == .ja ? "閉じる" : "Close"))
+
+            // 5) Star Support modal -> Software Idea / Request modal (jpay38324@yushu.ing): zero truncation, copy email, pre-filled mailto URL & back to Star Support
+            app.showStarSupportModal(context: .manualSupport)
+            guard let starBody = app.overlay?.body else { fatalError("expected Star Support modal in \(lang)") }
+            starBody.layoutSubtreeIfNeeded()
+            precondition(starBody.frame.width == 456 && starBody.frame.height == 334, "Star Support modal must render at 456x334 with idea submission strip in \(lang)")
+            let starIdeaRows = collectSubviews(of: AboutLinkRowButton.self, inside: starBody)
+            precondition(starIdeaRows.count == 1 && starIdeaRows[0].rowMeta.contains(LocalSystemInspector.ideaSubmissionEmail), "Star Support modal must expose software idea row with jpay38324@yushu.ing in \(lang)")
+            precondition(starIdeaRows[0].titleDisplayWidth >= starIdeaRows[0].titleNeededWidth, "Star Support idea row title truncated in \(lang): '\(starIdeaRows[0].rowTitle)' needs \(starIdeaRows[0].titleNeededWidth)px > \(starIdeaRows[0].titleDisplayWidth)px")
+            precondition(starIdeaRows[0].metaDisplayWidth >= starIdeaRows[0].metaNeededWidth, "Star Support idea row meta truncated in \(lang): '\(starIdeaRows[0].rowMeta)' needs \(starIdeaRows[0].metaNeededWidth)px > \(starIdeaRows[0].metaDisplayWidth)px")
+            starIdeaRows[0].performClick(nil)
+            guard let ideaBody = app.overlay?.body else { fatalError("expected Idea Submission modal in \(lang)") }
+            ideaBody.layoutSubtreeIfNeeded()
+            precondition(ideaBody.frame.width == 452 && ideaBody.frame.height == 248, "Idea Submission modal must render at 452x248 in \(lang)")
+            assertNoModalButtonTruncation(lang, "idea-submission")
+            let copyIdeaBtn = findButton(lang == .zhHans ? "复制邮箱" : (lang == .ja ? "メールコピー" : "Copy Email"), inside: ideaBody)!
+            copyIdeaBtn.performClick(nil)
+            precondition(board.string(forType: .string) == LocalSystemInspector.ideaSubmissionEmail, "Idea Submission copy button must copy jpay38324@yushu.ing in \(lang)")
+            app.lastOpenedExternalURL = nil
+            let sendIdeaBtn = findButton(lang == .zhHans ? "打开邮件发送" : (lang == .ja ? "メールで送る" : "Send via Mail"), inside: ideaBody)!
+            sendIdeaBtn.performClick(nil)
+            precondition(app.lastOpenedExternalURL?.hasPrefix("mailto:\(LocalSystemInspector.ideaSubmissionEmail)?subject=") == true, "Idea Submission send button must open pre-filled mailto:jpay38324@yushu.ing in \(lang), got \(app.lastOpenedExternalURL ?? "nil")")
+            let backIdeaBtn = findButton(lang == .zhHans ? "返回" : (lang == .ja ? "戻る" : "Back"), inside: ideaBody)!
+            backIdeaBtn.performClick(nil)
+            precondition(app.overlay?.body.frame.width == 456 && app.overlay?.body.frame.height == 334, "Idea Submission back button must return to 456x334 Star Support modal in \(lang)")
+            click(lang == .zhHans ? "关闭" : (lang == .ja ? "閉じる" : "Close"))
+        }
+        app.setLanguagePreference(.zhHans)
+
+        print("PASS: all-in-one SHA-256 verification, RegionSpoof parser, built-in location/CH-A flows, star milestone flows, auto-updater (semver/mirror/SHA-256/RENAME_SWAP/relaunch/trilingual UI), trilingual (zh/ja/en) i18n/layout checks, and 8-tile 4x2 (incl. QwenBridge) + header recovery UI tests passed.")
         print("PASS: centered transforms, loading states, immediate result visibility, modal replacement and synchronous hit testing.")
     }
 }

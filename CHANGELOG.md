@@ -5,6 +5,80 @@ All notable changes to **Mac解锁助手（MacOverseas）** are documented in th
 ## [Unreleased]
 
 ### 更新内容
+- **更新「关于作者」橘皮阿一头像跳转链接**：点击橘皮阿一头像改为直接跳转至 X 主页 [`https://x.com/sanvalleys`](https://x.com/sanvalleys)（同步更新三语悬停提示与辅助功能标签）。
+
+### 修改内容
+- `Sources/CompanionCore.swift`、`Sources/main.swift`、`Tests/LaunchpadTests.swift`：将 `chuupiGitHubURL` 替换为 `chuupiXProfileURL`（`https://x.com/sanvalleys`），更新头像文案与点击跳转回归单测。
+
+### 验证方式
+- 运行完整 `bash build.sh`（含三语头像点击跳转单测与 Universal 2 验签）与 `python3 Tools/loop/audit_repo.py --ci`。
+
+---
+
+## [1.4.2] - 2026-12-24
+### 更新内容
+- **升级「关于作者」弹窗（`616×372` 紧凑适配 `700×396` 主窗）：新增全宽暖珀液态玻璃「宇数小店」支持横幅并升级宇数工作室简介**：
+  - 在原有双卡与底部开源致谢之间新增全宽暖琥珀玻璃支持横幅 **`AboutShopBannerButton`**（**宇数小店** · `工作室自营 · 支持我们` · `shop.xiaoyu.ing` · 一站式 AI 周边与实用服务引导 · `逛逛小店 ↗`），与上方蓝色「宇数官网（`yushu.ing`）」冷暖区隔，支持中/日/英三语完整展示且零截断；
+  - 左侧作者卡改用紧凑横排双圆头像（小宇 & 橘皮阿一），完整保留 4 列社交 Dock 与右侧舒展的 5 项项目/更新/邮箱链接，将工作室介绍升级为聚焦 **软硬件定制研发、全平台媒体运营与企业级技术/数字内容服务** 的工作室定位；
+  - 在首页 **「鼓励作者」**（`showStarSupportModal`）底部新增紫标轻量入口 **「有其他想做的软件？提交想法（`jpay38324@yushu.ing`）」** 及独立引导弹窗（支持一键唤起预填模板的 `mailto:` 邮件客户端、一键复制投递邮箱及返回「鼓励作者」），保持「关于作者」不拥挤；
+  - 同步在三语 README 披露自营小店支持入口并在 `Tools/loop/check_automerge_policy.py` 白名单登记 `shop.xiaoyu.ing`。
+- **优化首页顶栏布局：将「关于作者」提升为首页顶栏独立胶囊，并将语言切换收纳进「更多 `…`」菜单（保持经典 `700×396` 紧凑窗体）**：
+  - 首页顶栏保持清爽 6 枚胶囊（`MacGPS 定位`、`纯净度`、`问题反馈`、`鼓励作者`、新增紫标 **`关于作者`** / `作者紹介` / `About`、`…`），左键 1 次直接打开双头像作者、宇数官网（`yushu.ing`）与宇数小店（`shop.xiaoyu.ing`）弹窗，同时移除「更多 `…`」里重复的关于入口（保留系统顶部菜单栏「关于 Mac解锁助手」）；
+  - 移除占位的顶栏独立语言胶囊（清理废弃的 `topbarShortTitle` / `toggleLanguageQuickly` 死代码，符合 `L-007`），语言切换统一收纳至右上角 **「更多 `…`」→「界面语言 / 言語」** 与系统菜单栏 **「操作 → 界面语言 / 言語」**（支持跟随系统与简中/日/英免重启热切），主窗体恢复为经典紧凑 `700×396` 与 `152×122` 对称 `4×2` 瓷砖并同步更新三语 README 说明。
+
+### 修改内容
+- `Sources/CompanionCore.swift`、`Sources/LaunchpadViews.swift`、`Sources/main.swift`、`Tools/loop/check_automerge_policy.py`：新增 `LocalSystemInspector.studioShopURL`（`https://shop.xiaoyu.ing`）与全宽暖琥珀玻璃组件 `AboutShopBannerButton`（带悬浮弹簧反馈与中/日/英尺寸校验属性），将 `showAbout()` 升级为 `616×372` 紧凑横排双头像 + 底部全宽宇数小店支持横幅布局并更新宇数工作室三语简介，登记 `shop.xiaoyu.ing` 到 `ALLOWED_URL_HOST_SUFFIXES`。
+- `Sources/main.swift`、`Sources/Localization.swift`：移除顶栏独立 `languageButton` 及废弃辅助方法/属性，恢复 `700×396` 窗体基准与 `152×122` `4×2` 瓷砖，将顶栏 6 枚胶囊精调为 `MacGPS (118)` / `纯净度 (150)` / `问题反馈 (90)` / `鼓励作者 (102)` / `关于作者 (92, person.crop.circle.fill)` / `更多 (32)`，并向测试开放 `buildLanguageMenu()` 校验 4 项语言子菜单。
+- `Tests/LaunchpadTests.swift`、`README.md`、`README.ja.md`、`README.en.md`：新增 `AboutShopBannerButton` 中/日/英三语标题/标签/域名/副标题/CTA 像素零截断与 `616×372` 尺寸回归单测，同步三语 README 语言切换与自营小店支持说明。
+
+### 原因与踩坑
+- 此前「关于软件与作者」藏在「更多 `…`」最底部不够直观，而顶栏常驻的语言切换胶囊日常极少点击却占用 `76pt` 空间；将两者互换位置后，既实现「关于作者」首页 1 键直达，又完整保留经典 `700×396` 视觉比例；在 `showAbout()` 加入宇数小店时通过改为横排双圆头像释放纵向空间，使全宽支持横幅在 `616×372` 尺寸内无裁切落进 `700×396` 主窗。
+
+### 验证方式
+- 运行完整 `bash build.sh`（28 项 CompanionCore/Swift↔JS 单测 + 10 项 QwenBridge 环回 TLS 单测 + Launchpad 全量 UI 含三语顶栏及「关于作者」宇数小店横幅零截断单测 + Universal 2 验签）、`python3 Tools/loop/audit_repo.py --ci`（`ok: true`），并离线渲染 `700×396` 浅色／深色 `@2x` 原生「关于作者」弹窗实机截图复核无误。
+
+---
+
+## [1.4.1] - 2026-12-24
+
+### 更新内容
+- **适配 `macOS 27.3.1 (26C91)+` `com.apple.anvil` 系统内置根证书强校验，拦截失效的免 SIP 千问桥接引导并新增一键清理提示（PR #36, Refs #35）**：
+  - 补齐 `SystemEnvironmentSnapshot.osPatchVersion` 与 `CompanionParsers.parseOSVersion` 三段版本号解析，新增 `isQwenBridgeBlockedByOS`（`>= 27.3.1`）与 `isQwenBridgeEffective`，确保 `macOS 27.3 (26C62)` 免 SIP 千问桥接行为零回归；
+  - 在 `macOS 27.3.1+` 国行千问轨下：未安装桥接时首页瓷砖显示 `27.3.1 受限`（中/日/英三语）并隐藏「路线怎么选」弹窗与三卡桥接引导，AI 交接提示词不再误导用户跳过恢复模式去装失效桥接；从 `27.3` 升级上来且已安装桥接的 Mac 则以橙色 `27.3.1 需清理` 提示停用清理以恢复原生千问，同时不再把 Apple 智能 / ChatGPT 扩展误判为已满足；
+  - 同步对齐「Apple 智能」版本选择弹窗与跨版本引导文案（三段版本号展示 `macOS 27.3.1` / `27.2.1`、明确标注免 SIP 千问桥接仅限 `27.3` 且 `27.3.1+` 已被系统拦截、点击 `27.3.1+` 提示的「改走海外解锁」跳过版本对比直入海外流程），并更新中/日/英三语 README、FAQ、`docs/llms.txt`、`docs/index.html` 与网页脱敏诊断分析器（`docs/engine.js`）。
+- **记录 Loop 1 增量游标防吞单错题本条目 `L-010`（PR #33，Loop 3 每日巡检复盘）**：复盘 Issue #27 在 `check → ack` 并发窗口被 `ack --refresh` 全量快照覆写吞单及后续 `keep_last` 截断/API 降级补丁，将安全 merge-refresh 防线沉淀进 `.agent/LESSONS.md`。
+
+### 修改内容
+- `Sources/CompanionCore.swift`、`Sources/LaunchpadLogic.swift`、`Sources/LaunchpadViews.swift`、`Sources/main.swift`：新增 `osPatchVersion`、`isQwenBridgeBlockedByOS`、`isQwenBridgeEffective` 与 `.bridgeOSBlocked(installed:)` 状态流，为 `macOS 27.3.1+` 提供未装提示/已装清理引导、停止误导 AI 路线对比，同步对齐「Apple 智能」版本对比卡三段版本号与 `27.3.1+` 受限说明，并在脱敏报告追加 `OSBlocked=27.3.1+(AnvilSystemRoot)`。
+- `Tests/main.swift`、`Tests/LaunchpadTests.swift`（`HIGH-RISK`）：新增 `macOS 27.3 (26C62)` vs `27.3.1 (26C91)` / `27.4+` 零 `sudo` 回归单测及中/日/英三语瓷砖、弹窗按钮、版本对比卡与字幕零截断校验。
+- `README.md`、`README.ja.md`、`README.en.md`、`docs/llms.txt`、`docs/index.html`、`docs/engine.js`、`.agent/LESSONS.md`、`CHANGELOG.md`：同步三语兼容性说明、FAQ、网页诊断器规则与 `L-010` 错题本条目。
+
+### 原因与踩坑
+- 社区 Issue #35 在 `macOS 27.3.1 (26C91)` + SIP 开启环境实证对照确认：苹果在 `27.3.1` 的 `com.apple.anvil`（`HTTPClient`）中同时对登录（`SiriPreferenceExtension` → `oauth2-open.qianwen.com`）与已登录后问答（`BlackPowderInferenceExtension` → `prod-yabuli.qianwen.com`）强制要求 TLS 链锚定到系统内置只读根证书（`Rejecting TLS chain not anchored to a system root` / `-999`）；因旧代码仅解析 `major.minor` 版本号，导致 `27.3.1+` 用户仍看到「免 SIP 可用」或「运行中」并被 AI 引导撞墙。保留 SIP 前提下无法修改受 SSV 保护的 `SystemRootCertificates.keychain`，因此在应用层尽早检测版本拦截误导并引导清理或改走海外 `RegionSpoof` 路线，同时避免 `<27.3` 用户误以为升级至 `27.3.1+` 仍可用免 SIP 千问桥接。
+
+### 验证方式
+- 运行 `node --check docs/engine.js`、`python3 Tools/loop/audit_repo.py --ci`（`ok: true`）与 `SKIP_DMG_LAYOUT=1 bash Tools/package.sh`（28 项 CompanionCore/Swift↔JS 单测 + 10 项 QwenBridge 环回 TLS 单测 + Launchpad 全量 UI 含 `27.3.1+` 三语零截断单测 + Universal 2 验签与 `shasum -a 256 -c`）全量绿灯。
+
+---
+
+## [1.4.0] - 2026-12-24
+
+### 更新内容
+- **「Apple 智能」入口新增 macOS 27.3 及以上／以下系统版本选择与功能差异引导弹窗（中/日/英三语 + 原生液态玻璃深浅色适配）**：
+  - 点击未完成的「Apple 智能」瓷砖时，先弹出 `568×364` 双栏液态玻璃版本选择引导卡，自动识别并高亮标注本机当前 macOS 版本（`当前本机 · macOS X.Y`）与销售区码，并列对照 **macOS 27.3 及以上**（国行原生自带 Apple 智能免关 SIP、支持免 SIP「Siri 使用任何模型」且保留 iOS App、也支持恢复模式解锁海外版 + 原生 ChatGPT）与 **macOS 27.3 以下（15.1–27.2）**（仅海外版 + 原生 ChatGPT 路线、无千问入口不支持免 SIP 换大模型、国行需恢复模式放行 kext 暂不可开 iOS App；外版文案自动区分免关 SIP）的核心功能差异；
+  - 选择与本机匹配的版本无缝进入下一步（`27.3+` 未选路国行衔接两条路线对比，`<27.3` 直进海外解锁），点选另一版本时则给出针对性升级／分流引导（`<27.3` 选 `27.3+` 一键直达「系统设置 → 软件更新」并提供按当前版本继续兜底；`27.3+` 选 `<27.3` 明确提示本机已是 `27.3+` 并提供按 `27.3+` 继续或直走海外解锁），同时在「更多 `…`」菜单提供随时回看入口且不打断已完成态（`已可用` / `桥接无需`）的一键直启。
+- **升级维护 Loop 至 v3 分级全自动（小/中已复现 Bug 自动 PR→CI 绿灯→合并→发版并同步主页三语下载按钮图；仅重要问题发邮件提醒）**：
+  - **严格保留「先复现、再修复」与产品品味/安全红线**：新增默认拒绝策略门禁 `Tools/loop/check_automerge_policy.py`，机器校验所有改动文件、行上限（≤350 行净代码）、未声明外部域名、结构性增删与必填回归单测（改动 App 代码/规则缺 `Tests/*.swift` 直接拒合）；硬拦截 `Helper/**`、`Vendor/**`、`Sources/BuiltInEngines.swift`、`Sources/AppUpdater.swift`、`Sources/AIHandoff.swift`、`Sources/NetworkProber.swift` 非版本号逻辑、`Entitlements.plist`、`Info.plist` 非版本号、`build.sh`、`Tools/**`、`.github/**`、`AGENTS.md`、`LICENSE` 及全部 `[外部社区]` Fork PR，仍停在 Draft PR 并邮件提醒维护者；
+  - **一键确定性发版与主页下载图同步**：新增 `Tools/loop/prepare_release.py`（递增 `Info.plist` 版本与 Build、同步 `Sources/NetworkProber.swift`、调用 `swift Tools/make-download-btn.swift` 重渲主页三语 `@3x` 下载按钮图 `assets/btn-download{,-ja,-en}.png`、同步三语 `README*.md` / `docs/index.html` / `docs/llms.txt` / `CHANGELOG.md`）与 `Tools/loop/merge_and_release.py`（等待 `macos-26` `build-and-test` 绿灯 → squash 合并 → 干净临时 worktree 跑 `audit_repo.py --ci` + `SKIP_DMG_LAYOUT=1 bash Tools/package.sh` + `shasum -a 256 -c` → `gh release create` 发布 3 份附件并记账至 `reports/auto-releases.jsonl`；同时检测 `origin/main` 是否存在未发布高危二进制改动，防止提前误发未验收大特性）；
+  - **全链路静默免打扰邮件收敛**：同步更新 MacOverseas Loop 1 Webhook、Loop 1 每日兜底、Loop 3 每日审计与独立工作室级「宇数DevRel · `@yushubot` X 运营 Loop」，常规答疑、纯文档/错题本自动合入与小/中 Bug 自动发版均静默本地归档，仅遇高危/重要 Draft PR、外部 PR、P0 恶性、风控验证码、未发布高危阻塞、广告争议或 CI/发版失败时发邮件提醒。
+- **升级「关于软件与作者」为投音同款双栏原生液态玻璃弹窗（中/日/英三语 + 实机深浅色适配）**：
+  - 左侧采用 **小宇 + 橘皮阿一（`@Chuupiayi`）双圆形头像名片**（点击直达各自 B 站 / GitHub 主页）与 4 列 Apple Dock 社交入口（一键复制公众号 `小宇黑科技`、B 站、X `@xiaoyuboi`、一键复制 QQ 号 `1362771823`），底部醒目置顶 **宇数官网 `yushu.ing` 主视觉亮蓝卡片**（搭载官方蓝 Y 徽标与「访问官网 ↗」主色胶囊）；
+  - 右侧新增「项目主页与更多」分组快捷入口：**项目网站**（主色描边突出 `yushu-ing.github.io/MacOverseas` 网页指南）、**项目主页**（`github.com/yushu-ing/MacOverseas`）、**全部开源作品**（`github.com/yushu-ing`）、**检查新版本**（直通 `⌘U` 自动更新弹窗）与 **反馈邮箱**（一键复制 `hi@yushu.ing`），底部保留 `enableMacosAI` / `MacGPS` 开源致谢、`© 2026 宇数工作室 · 济南宇数文化传播有限公司` 与 Star 鼓励入口。
+- **新增参考 Magpie（`yetone/magpie`）工程实践的应用内自动更新功能（纯 Swift/AppKit 零三方依赖、中/日/英三语液态玻璃弹窗）**：
+  - **多通道新版本探测与强校验下载**：优先请求 `api.github.com/repos/yushu-ing/MacOverseas/releases/latest`（直接获取 GitHub 原生 `sha256` 资产摘要与 API 资产通道），限流时自动降级 `github.com/.../releases/latest` 重定向 + `SHA256.txt`；下载支持 HTTP `Range` 断点续传、30s 空闲卡死熔断重试、429/5xx 自动切换 `api.github.com` 资产通道，以及可选用户自备 `https://` 镜像加速前缀（零硬编码第三方镜像，仍严格按 GitHub 官方 SHA-256 校验，仅镜像探测无 GitHub 官方哈希时拒绝盲装）；
+  - **Magpie 级 macOS 原子替换、安全校验与防失联重启**：解压后即刻重命名为无 `.app` 后缀的 `payload` 并通知 `lsregister -u` 防 Spotlight 幽灵残留（规避 Magpie #3965）；安装前强校验 `CFBundleIdentifier`、版本、`MacLocationHelper`/`MacQwenBridgeHelper` 存在性、`codesign --verify --deep --strict --all-architectures` 及 `TeamIdentifier` 防降级，通过后再清 `com.apple.quarantine`；采用 APFS/HFS+ `renamex_np(RENAME_SWAP)` 单系统调用原子互换，旧包暂存同卷 `.macoverseas-old/<slot>` 防 macOS 13+ `syspolicyd` 杀子进程（规避 Magpie #2362/#4983/#8280），下次启动由 `lsof` 确认无进程占用后自动清理；目录无写权限时优雅回退 `osascript` 管理员授权并带失败回滚，运行在只读 DMG 或 `AppTranslocation` 时清晰提示先拖入「应用程序」；通过 `posix_spawn(POSIX_SPAWN_SETSID)` + 管道握手确认独立会话重启脚本就绪后再退出，内置 `open -n` 多轮退避重试与直启回退；
+  - **零打扰液态玻璃 UI 入口**：保持 `700×396` 主窗体与顶栏 6 枚胶囊零膨胀，启动 5 秒后静默检查（每 6 小时周期复查，可在弹窗内开关），仅发现新版时在状态胶囊旁浮出轻量 `新版本 vX.Y.Z` / `重启更新` 胶囊（支持忽略当前版本），并在菜单栏与「更多 `…`」菜单提供 **`检查更新…（⌘U）`** 与完整进度/日志/镜像配置弹窗；已就绪且目录可写时选「稍后重启」也会在下次正常退出时静默完成替换。
+- **将 X（`@yushubot`）运营 Loop 从 `MacOverseas` 独立迁出为工作室级「宇数DevRel · X 运营 Loop」**：停用本仓库名下的 Loop 2 Webhook 与 `com.yushu.macoverseas-x-gate`，在 `~/.yushu/x-ops/` 建立完全脱离 `MacOverseas` 的工作室级 X 运营门控、独立 Webhook（挂在 `No project`）与多项目公开产品映射，同步更新 `AGENTS.md` 与 `Tools/loop/README.md`，使 `MacOverseas` 专注 GitHub/公众号维护（Loop 1）与每日审计（Loop 3）。
 - **上线面向 AI 搜索与开源选品的白帽 GEO（Generative Engine Optimization）体系**：
   - **补齐 GitHub 仓库元数据召回盲区**：更新仓库 `Description`（自然补入「Siri 大模型」「免关 SIP」「国行 Apple 智能」「iCloud Private Relay」「China/Global Mac」等实测缺口词），并在保留组织分类标签 `cat-app` 的前提下将冗余宽泛词 `mac` 替换为高意图 `macos-utility`；
   - **为 GitHub Pages 新增 AI 专用结构化文档与爬虫入口**：新增 `docs/llms.txt`（遵循 `llmstxt.org` 规范的项目事实卡、8 大场景清单、与同类工具差异对比及文档索引）、`docs/robots.txt`（显式欢迎常规搜索引擎与 `GPTBot` / `OAI-SearchBot` / `ClaudeBot` / `PerplexityBot` / `Google-Extended`）与 `docs/sitemap.xml`，并在 `docs/index.html` 补齐 `canonical`、`llms.txt` 发现链接与 `schema.org`（`SoftwareApplication` + `FAQPage`）JSON-LD 结构化数据；
@@ -18,6 +92,16 @@ All notable changes to **Mac解锁助手（MacOverseas）** are documented in th
   - 等长微调 `Sources/LaunchpadLogic.swift` 中 `maps.step2` 的高德缓存提示短句（中/日/英三语），补充点明重启后代理晚启动也会触发残留高德缓存、开好 TUN 点下方免密码重置即可（不增控件、不增高）。
 
 ### 修改内容
+- `Sources/LaunchpadLogic.swift`、`Sources/main.swift`、`Tests/LaunchpadTests.swift`：新增 `AppleIntelligenceOSBand` / `AppleIntelligenceVersionCard` 及三语版本差异数据模型，落地 `568×364` 原生液态玻璃 `showAppleIntelligenceVersionModal()`、跨版本选择升级／分流引导与「更多」菜单直达入口，并补齐 `<27.3` / `27.3+` × 国行 / 外版 × 中/日/英三语零截断零换行溢出回归单测。
+- `Tools/loop/check_automerge_policy.py`、`Tools/loop/prepare_release.py`、`Tools/loop/merge_and_release.py`（新增，`HIGH-RISK`）：落地 v3 默认拒绝自动合入策略门禁（含回归单测与未发布高危特性保护）、确定性升版/主页三语下载按钮图同步与 CI 等待+自动合并+Universal 2 发版工具链。
+- `Tools/loop/audit_repo.py`、`Tools/loop/fetch_github_delta.py`、`Tools/loop/notify_feishu.py`、`AGENTS.md`、`Tools/loop/README.md`、`CHANGELOG.md`：在 `audit_repo.py` 增补 `docs/index.html` 与 `docs/llms.txt` 版本一致性核验，将 `Sources/AppUpdater.swift` 纳入 `HIGH_RISK_FILES`，更新 v3 放权边界、回复口径、邮件页脚并同步更新全部 4 个现役 Loop 定时/事件任务。
+- `Resources/author-avatar.jpg`、`Resources/chuupi-avatar.png`、`Resources/icon-studio-yushu.png`、`Resources/icon-social-{wechat,bilibili,x,qq}.png`（新增）及 `build.sh`：内置双作者头像、宇数官方蓝 Y 徽标与 4 枚社交圆角图标资源并随应用打包。
+- `Sources/CompanionCore.swift`、`Sources/LaunchpadViews.swift`、`Sources/main.swift`：补充工作室与双作者链接常量，新增 `AboutAvatarButton`、`AboutWebsiteHeroButton`、`AboutSocialDockButton` 与支持高亮描边的 `AboutLinkRowButton` 原生组件，升级 `showAbout()` 为 `592×368` 双栏液态玻璃关于弹窗并将「更多」菜单项更新为「关于软件与作者」。
+- `Tests/LaunchpadTests.swift`：新增 7 份新打包资源加载校验、中/日/英三语关于弹窗双头像/官网主卡/社交栏/链接行 `fittingSize` 零截断断言及公众号/QQ/邮箱一键复制回归单测。
+- `Sources/AppUpdater.swift`（新增，`HIGH-RISK`）：实现 SemVer 比较、`https://` 镜像校验、GitHub Releases API/重定向/SHA256.txt 多路探测、断点续传与 30s 断流重试下载器、无 `.app` 暂存与全架构验签、`renamex_np(RENAME_SWAP)` 原子替换与管理员提权回退、`.macoverseas-old` 退休清理、`POSIX_SPAWN_SETSID` 独立会话重启器及状态机协调器。
+- `Sources/main.swift`：接入启动 5 秒静默检查、退出静默安装、状态行防重叠更新胶囊、菜单栏与「更多」菜单 `⌘U` 检查更新入口，以及中/日/英三语液态玻璃更新与镜像配置弹窗。
+- `build.sh`、`Tests/LaunchpadTests.swift`（`HIGH-RISK`）：将 `Sources/AppUpdater.swift` 纳入编译链，补齐 SemVer/镜像/JSON/SHA-256、真实临时签名包 `renamex_np` 原子互换与安全拒装回归，及三语头部防重叠/弹窗按钮零截断单测。
+- `README.md`、`README.en.md`、`README.ja.md`：在三语「网络请求与隐私说明」中完整披露 GitHub Releases 更新检查/下载及可选自备 `https://` 镜像与 SHA-256 强制校验规则。
 - `docs/llms.txt`、`docs/robots.txt`、`docs/sitemap.xml`（新增）及 `docs/index.html`：新增 AI 检索专用 `llms.txt`、爬虫策略、站点地图及 `SoftwareApplication` / `FAQPage` JSON-LD 结构化数据。
 - `README.md`、`README.en.md`、`README.ja.md`：在折叠区新增中/英/日三语「场景速查与同类方案对比」及 `llms.txt` 入口；同步调整中/日首屏排版动线、顶栏网页指南直链、三联预览图与重启持久化 FAQ。
 - `.github/ISSUE_TEMPLATE/bug_report.yml`、`.github/ISSUE_TEMPLATE/config.yml`（`HIGH-RISK`）：新增中英双语结构化 Issue 排障表单与快速分流入口。
@@ -26,9 +110,15 @@ All notable changes to **Mac解锁助手（MacOverseas）** are documented in th
 - `CHANGELOG.md`：记录本轮 GEO 结构化优化、主页更新与文档留档。
 
 ### 原因与踩坑
+- 此前点击「Apple 智能」在 `<27.3` 系统直接进入恢复模式海外解锁，未向用户说明 `macOS 27.3+` 与 `<27.3` 在免关 SIP 千问桥接、原生 Apple 智能与 iOS App 兼容性上的关键差异，新手容易盲目关 SIP 或不知升级 `27.3+` 可免关 SIP；新增加前置系统版本选择与功能对照卡后，同时保持「已完成态直接一键开 Siri / 13% 加速」与「回到软件继续检测不重复弹窗」的顺滑体验；单测校验 `GlassBadgePill` 内部 Auto Layout 标签宽度前需先 `layoutSubtreeIfNeeded()` 才能获取真实渲染宽度。
+- 常规小/中 Bug 与文档/答疑由人工逐条审批延迟高且常规通知邮件过噪，而直接放松合并边界又容易打破「先复现再修」与高危提权安全底线，甚至在 `main` 尚有未发布大特性（如 `AppUpdater.swift`）时误切公开版本；通过机器强制白名单 + 回归单测必选 + `plistlib` 键值结构校验 + 未发布高危二进制保护，以及规避 `gh pr merge --delete-branch` 在本地 worktree 检出时报错的坑，实现高安全边界的无人值守闭环。
+- 此前应用完全依赖用户手动前往 GitHub Releases 下载覆盖升级，缺少应用内更新提示与一键原地替换闭环；参考 `yetone/magpie` 的实战踩坑经验（#3965 Spotlight 幽灵应用、#2362/#4983 macOS 13 删除运行中可执行体导致 `syspolicyd` 杀重启子进程、#8280 固定槽位防权限反复弹窗、LaunchServices `-600` 重试与 `api.github.com` 资产通道防 504），并避开 Swift 中 `Darwin.statfs` 同名冲突改用原生 `URLResourceKey.volumeIsReadOnlyKey`，在零第三方依赖下实现生产级安全自更新。
 - 社区反馈「重启 Mac 后要重新弄，连之前靠魔法的功能也要重弄」；逐项核查持久化机制与实机日志后确认底层配置本身未丢失，主因是部分代理客户端重启后未自启或自动关闭 TUN（触发多项瓷砖变橙），以及开机至 TUN 启动空窗期 `geod` 直连国内将 `ActiveTileGroup.pbd` 刷回高德国内服。按产品极简克制红线，不在免 SIP 场景新增后台常驻，也不在无复现日志前盲改 `HIGH-RISK` kext 脚本，而是通过三语 FAQ 与 1 句等长提示直指根因。
 
 ### 验证方式
+- 运行完整 `bash build.sh /tmp/MacOverseas-verify.app`（27 项 CompanionCore/Swift↔JS 单测 + 10 项 QwenBridge 环回 TLS 单测 + Launchpad 全量 UI 与 4 种机型/系统×中/日/英三语像素零截断单测 + Universal 2 验签）、`python3 Tools/loop/audit_repo.py --ci`（`ok: true`），并离线渲染浅色／深色 `@2x` 原生 AppKit 弹窗截图人工复核排版与对比度无误。
+- 运行 `python3 -m py_compile Tools/sync-rules.py Tools/loop/*.py`、隔离临时仓库全套沙盒测试（验证纯文档免发版合入、缺回归单测拦截、未发布高危特性阻断切版、`prepare_release.py` 升版+重渲三语 `1140×228` 下载按钮图+同步三语 README/docs/CHANGELOG+`audit_repo.py --ci` 全绿、以及 7 类高危/未声明外连/非版本号 `Info.plist` 篡改全部拦截）、`python3 Tools/loop/audit_repo.py --ci --local-ops` 及完整 `bash build.sh /tmp/MacOverseas-loop-v3-verify.app` 全量绿灯。
+- 运行 `bash build.sh /tmp/MacOverseas-verify.app`（27 项 CompanionCore/Swift↔JS 单测 + 10 项 QwenBridge 环回 TLS 单测 + Launchpad/自动更新 `renamex_np` 原子互换与三语零截断单测 + Universal 2 编译验签零警告）、`SKIP_DMG_LAYOUT=1 bash Tools/package.sh /tmp/MacOverseas-pkg-verify`（Universal 2 DMG/ZIP/SHA-256 打包）与 `python3 Tools/loop/audit_repo.py --ci`（`ok: true`）全量绿灯。
 - 校验 `docs/index.html` JSON-LD、`docs/sitemap.xml` XML 与 `docs/llms.txt` 格式无误，运行 `bash build.sh /tmp/MacOverseas-verify.app`（全量规则同步、核心/Swift↔JS/QwenBridge/Launchpad 三语零截断单测与 Universal 2 验签）及 `python3 Tools/loop/audit_repo.py --ci` 全量通过。
 
 ---

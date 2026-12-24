@@ -131,6 +131,21 @@ def check_release_consistency(root: Path) -> dict[str, Any]:
         if dims != (1140, 228):
             issues.append(f"{bf} dimensions {dims} != expected (1140, 228)")
 
+    # Verify web guide & llms.txt stay in sync with Info.plist version
+    index_html = root / "docs" / "index.html"
+    if version and index_html.exists():
+        html_txt = index_html.read_text(encoding="utf-8")
+        m_sw = re.search(r'"softwareVersion"\s*:\s*"([0-9]+\.[0-9]+\.[0-9]+)"', html_txt)
+        if m_sw and m_sw.group(1) != version:
+            issues.append(f"docs/index.html softwareVersion ({m_sw.group(1)}) != Info.plist ({version})")
+
+    llms_txt = root / "docs" / "llms.txt"
+    if version and llms_txt.exists():
+        lt = llms_txt.read_text(encoding="utf-8")
+        m_lr = re.search(r"\*\*Latest Release:\*\*\s*v([0-9]+\.[0-9]+\.[0-9]+)", lt)
+        if m_lr and m_lr.group(1) != version:
+            issues.append(f"docs/llms.txt Latest Release (v{m_lr.group(1)}) != Info.plist (v{version})")
+
     # In full git history checkouts (not shallow CI depth=1), warn if Info.plist version commit is newer than buttons
     rc, cnt_out, _ = run_git(root, ["rev-list", "--count", "HEAD"])
     if rc == 0 and cnt_out.isdigit() and int(cnt_out) > 2:

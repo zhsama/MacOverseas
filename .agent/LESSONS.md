@@ -88,3 +88,10 @@
 - **occurrences**: `["2026-12-21"]`（1/3）
 - **根因**：首次接入 `.github/workflows/ci.yml` 时连续出现 2 次 CI 失败：`Tests/main.swift` 与 `Tests/LaunchpadTests.swift` 未显式锁定测试基线语言，隐式继承宿主机 `Locale.preferredLanguages`，导致中文开发机全绿但在英文 CI / 海外 Mac 报 `FAIL: US allowed`；随后 `macos-15` Runner 因缺少 macOS 26 SDK 中的 `NSGlassEffectView` / `NSGlassEffectContainerView` 符号编译报错。
 - **防线**：所有测试入口必须显式锁定确定性基线语言（`AppLanguageManager.withLanguage(.zhHans)` / `.apply(preference: .zhHans)`，多语断言单独显式切换），禁止隐式依赖宿主机系统语言；`.github/workflows/ci.yml` 固定运行在 `macos-26`（或更高含 Liquid Glass SDK 的 Runner），引入新版 macOS SDK 符号前须同步核验 CI Runner SDK 版本。
+
+### L-010 · 增量巡检游标 `ack --refresh` 严禁全量覆盖实时快照，防止并发窗口新 Issue 或外部评论被静默吞单
+- **category**: `loop-ops`
+- **status**: `watching`
+- **occurrences**: `["2026-12-22"]`（1/3）
+- **根因**：Loop 1 `Tools/loop/fetch_github_delta.py` 的 `ack --refresh` 曾直接拉取实时全量 Open Issues/PR 覆写 `github-cursor.json`，导致 `check` 到 `ack` 并发窗口内新开 Issue（如 #27）、外部新评论或单次超 10 条（`keep_last`）截断突发评论被静默吞单，且刷新遇瞬时 GitHub API 抖动时会直接中断游标确认。
+- **防线**：增量巡检游标 `ack --refresh` 一律采用基于待确认快照的安全 merge-refresh——严禁把并发窗口新开外部 Issue/PR 写入游标，仅在既有 Issue 标题与正文未变且 `0 < delta_count <= len(raw_comments)` 区间内全部新评论均为内部自回复时才推进计数器，刷新失败时须 `try/except` 优雅降级保留待确认快照提交并持续用沙盒并发回归单测覆盖。
