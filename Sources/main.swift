@@ -401,7 +401,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showFeedbackModal()
             },
-            360, 8, 90, 29
+            360, 8, 92, 29
         )
         feedbackButton.font = .systemFont(ofSize: 12, weight: .medium)
         feedbackButton.toolTip = L(
@@ -419,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showStarSupportModal()
             },
-            454, 8, 102, 29
+            456, 8, 102, 29
         )
         starButton.font = .systemFont(ofSize: 12, weight: .medium)
         starButton.toolTip = L(
@@ -436,7 +436,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showAbout()
             },
-            560, 8, 92, 29
+            562, 8, 92, 29
         )
         aboutButton.font = .systemFont(ofSize: 12, weight: .medium)
         aboutButton.toolTip = L(
@@ -449,7 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             LaunchActionButton(L("更多", ja: "その他", en: "More"), symbol: "ellipsis", iconOnly: true) { [weak self] sender in
                 self?.showMoreMenu(sender)
             },
-            656, 8, 32, 29
+            658, 8, 32, 29
         )
         heading = grid.addText(L("你要解锁什么？", ja: "何を有効にしますか？", en: "What to unlock?"), 28, 46, 440, 34, size: 23, weight: .bold, alignment: .left)
         statusBadge = GlassBadgePill(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, fontSize: 10.5)

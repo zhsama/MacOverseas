@@ -882,10 +882,11 @@ import QuartzCore
         precondition(LocalSystemInspector.projectNewIssueURL == "https://github.com/yushu-ing/MacOverseas/issues/new")
         precondition(LocalSystemInspector.feedbackQQChannelID == "XiaoyuBoi001")
         precondition(LocalSystemInspector.feedbackXProfileURL == "https://x.com/xiaoyuboi")
+        let feedbackPill = findButton("问题反馈", inside: rootView)!
         let topPills = [
             findButton("MacGPS 定位", inside: rootView)!,
             findButton("纯净度 72 · 较纯净", inside: rootView)!,
-            findButton("问题反馈", inside: rootView)!,
+            feedbackPill,
             findButton("鼓励作者", inside: rootView)!,
             findButton("关于作者", inside: rootView)!,
             findButton("更多", inside: rootView)!,
@@ -899,7 +900,9 @@ import QuartzCore
         for pill in topPills.dropLast() {
             let font = pill.font ?? NSFont.systemFont(ofSize: 12, weight: .medium)
             let textW = ceil((pill.title as NSString).size(withAttributes: [.font: font]).width)
-            let availW = pill.bounds.width - 20 - (pill.image?.size.width ?? 0) - 5
+            // macOS 26 renders exclamationmark.bubble at 19 pt, wider than on macOS 27.
+            let iconWidth = max(pill.image?.size.width ?? 0, pill === feedbackPill ? 19 : 0)
+            let availW = pill.bounds.width - 20 - iconWidth - 5
             precondition(textW <= availW + 1, "Chinese topbar pill truncated: '\(pill.title)' needs \(textW)px > \(availW)px")
         }
         for worstZhLabel in ["纯净度 100 · 极纯净", "纯净度 25 · 风险高", "网络体检中…", "网络未检测"] {
