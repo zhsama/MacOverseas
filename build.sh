@@ -114,9 +114,10 @@ swiftc -O -swift-version 5 -parse-as-library "${QWEN_HELPER_FRAMEWORKS[@]}" \
 "$BUILD_TMP/qwen-bridge-tests"
 
 echo "[5/9] Running official Launchpad UI & built-in engine tests (zero sudo)..."
+# Keep failure messages and source locations for preconditions in the UI test executable.
 {
   sed -n '/^func makeProbes(/,/^test(/{ /^test(/!p; }' "$ROOT/Tests/main.swift"
-} | swiftc -O -parse-as-library -whole-module-optimization -module-name MacOverseas -D LAUNCHPAD_TEST "${FRAMEWORKS[@]}" \
+} | swiftc -Onone -gline-tables-only -parse-as-library -whole-module-optimization -module-name MacOverseas -D LAUNCHPAD_TEST "${FRAMEWORKS[@]}" \
   "${APP_SOURCES[@]}" "$ROOT/Tests/LaunchpadTests.swift" - -o "$BUILD_TMP/ui-tests"
 "$BUILD_TMP/ui-tests" "$VENDOR_AI" "$ROOT/Resources"
 
