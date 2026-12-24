@@ -5403,7 +5403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self?.dismissOverlay()
                 }, 22, 280, 200, 34)
                 body.place(LaunchActionButton(L("直连 GitHub 重试", ja: "GitHub 直結で再試行", en: "Retry Direct"), symbol: "arrow.clockwise", primary: true) { [weak self] _ in
-                    self?.updater.checkForUpdates(silent: false, bypassMirror: true)
+                    self?.updater.checkForUpdates(silent: false)
                 }, 234, 280, 212, 34)
             } else {
                 body.place(LaunchActionButton(L("浏览器下载", ja: "ブラウザで開く", en: "Release Page"), symbol: "safari") { [weak self] _ in
@@ -5529,7 +5529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     if let release {
                         self.updater.startDownloadAndStage(release: release, bypassMirror: true)
                     } else {
-                        self.updater.checkForUpdates(silent: false, bypassMirror: true)
+                        self.updater.checkForUpdates(silent: false)
                     }
                 }, 224, 212, 220, 34)
             } else {

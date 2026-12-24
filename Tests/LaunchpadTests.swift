@@ -2147,28 +2147,31 @@ import QuartzCore
         let sampleZipSHA = "05ef81d5eaceed07f0e775cc8251d691c8895e0e60fb3a634ce3cf611711c379"
         let sampleReleaseJSON = """
         {
-          "tag_name": "v1.3.5",
-          "name": "v1.3.5 — 自动更新与体验升级",
-          "html_url": "https://github.com/yushu-ing/MacOverseas/releases/tag/v1.3.5",
-          "body": "## 更新亮点\\n\\n### 1. 应用内自动更新\\n- 支持 **SHA-256** 与签名校验\\n- 原子替换并保留 [MacGPS](https://github.com/chuupiAye/macgps) 备份\\n\\n---\\n\\n## SHA-256 校验值\\n```text\\n\(sampleZipSHA)  MacOverseas-1.3.5-macOS-Universal.zip\\n```",
+          "draft": false,
+          "prerelease": false,
+          "target_commitish": "abcdef0123456789abcdef0123456789abcdef01",
+          "tag_name": "privacy-abcdef012345",
+          "name": "MacOverseas 1.3.5 · 隐私修复版 abcdef0",
+          "html_url": "https://github.com/zhsama/MacOverseas/releases/tag/privacy-abcdef012345",
+          "body": "## 更新亮点\\n\\n### 1. 应用内自动更新\\n- 支持 **SHA-256** 与签名校验\\n- 原子替换并保留 [MacGPS](https://github.com/chuupiAye/macgps) 备份\\n\\n---\\n\\n## SHA-256 校验值\\n```text\\n\(sampleZipSHA)  MacOverseas-privacy.zip\\n```",
           "assets": [
             {
-              "name": "MacOverseas-1.3.5-macOS-Universal.zip",
-              "url": "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/999001",
-              "browser_download_url": "https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-macOS-Universal.zip",
+              "name": "MacOverseas-privacy.zip",
+              "url": "https://api.github.com/repos/zhsama/MacOverseas/releases/assets/999001",
+              "browser_download_url": "https://github.com/zhsama/MacOverseas/releases/download/privacy-abcdef012345/MacOverseas-privacy.zip",
               "size": 4123456,
               "digest": "sha256:\(sampleZipSHA)"
             },
             {
-              "name": "MacOverseas-1.3.5-SHA256.txt",
-              "url": "https://api.github.com/repos/yushu-ing/MacOverseas/releases/assets/999002",
-              "browser_download_url": "https://github.com/yushu-ing/MacOverseas/releases/download/v1.3.5/MacOverseas-1.3.5-SHA256.txt",
+              "name": "SHA256.txt",
+              "url": "https://api.github.com/repos/zhsama/MacOverseas/releases/assets/999002",
+              "browser_download_url": "https://github.com/zhsama/MacOverseas/releases/download/privacy-abcdef012345/SHA256.txt",
               "size": 208
             }
           ]
         }
-        """.data(using: .utf8)!
-        guard let parsedRelease = AppUpdateReleaseParser.parseGitHubReleaseJSON(sampleReleaseJSON) else {
+        """
+        guard let parsedRelease = AppUpdateReleaseParser.parseGitHubReleaseJSON(Data(sampleReleaseJSON.utf8)) else {
             fatalError("failed to parse valid GitHub release JSON")
         }
         precondition(parsedRelease.version == "1.3.5" && parsedRelease.checksumTrustedByGitHub, "parsed release must trust GitHub digest")
@@ -2183,7 +2186,21 @@ import QuartzCore
             "SHA256.txt binary-star format must parse"
         )
         precondition(AppUpdateReleaseParser.parseSHA256Sums("short  MacOverseas-1.3.5-macOS-Universal.zip", filename: "MacOverseas-1.3.5-macOS-Universal.zip") == nil, "malformed SHA must be rejected")
-        precondition(AppUpdateReleaseParser.extractTagFromRedirectLocation("https://github.com/yushu-ing/MacOverseas/releases/tag/v1.3.5?foo=bar") == "v1.3.5", "redirect tag extraction must work")
+        precondition(parsedRelease.sha256AssetURL?.hasSuffix("/SHA256.txt") == true, "the fork checksum file must be available")
+        for (needle, replacement) in [
+            ("zhsama/MacOverseas", "yushu-ing/MacOverseas"),
+            ("privacy-abcdef012345", "v1.3.5"),
+            ("abcdef0123456789", "1111111111111111"),
+            ("MacOverseas 1.3.5", "MacOverseas v1.3.5-beta"),
+            ("MacOverseas-privacy.zip", "MacOverseas-1.3.5-macOS-Universal.zip"),
+            ("download/privacy-abcdef012345/", "download/privacy-000000000000/"),
+            ("repos/zhsama/", "repos/yushu-ing/"),
+            ("draft\": false", "draft\": true"),
+            ("prerelease\": false", "prerelease\": true")
+        ] {
+            let invalid = sampleReleaseJSON.replacingOccurrences(of: needle, with: replacement)
+            precondition(AppUpdateReleaseParser.parseGitHubReleaseJSON(Data(invalid.utf8)) == nil, "must reject mismatched release: \(replacement)")
+        }
 
         // Real filesystem test: mock signed .app bundles -> zip -> stageVerifiedZip -> RENAME_SWAP -> retired cleanup (zero sudo)
         let updTmpRoot = FileManager.default.temporaryDirectory.appendingPathComponent("MacOverseasUpdaterTest-\(UUID().uuidString)", isDirectory: true)

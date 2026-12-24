@@ -341,6 +341,7 @@ enum AppUpdateReleaseParser {
             let digest: String?
         }
         let tag_name: String
+        let target_commitish: String
         let name: String?
         let body: String?
         let html_url: String
@@ -381,51 +382,50 @@ enum AppUpdateReleaseParser {
     }
 
     static func parseGitHubReleaseJSON(_ data: Data) -> AppUpdateRelease? {
+        // package.yml tags the commit, while the app version lives in the release title.
         guard let dto = try? JSONDecoder().decode(GitHubReleaseDTO.self, from: data),
-              dto.draft != true,
-              let semver = AppUpdateSemver.parse(dto.tag_name) else {
-            return nil
-        }
-        let version = semver.normalizedString
-        let assets = dto.assets ?? []
-        let expectedZipName = "MacOverseas-\(version)-macOS-Universal.zip"
-        let zipDTO = assets.first(where: { $0.name == expectedZipName })
-            ?? assets.first(where: { $0.name.lowercased().hasSuffix(".zip") && $0.name.lowercased().contains("macos") })
-            ?? assets.first(where: { $0.name.lowercased().hasSuffix(".zip") })
-        let shaDTO = assets.first(where: { $0.name.uppercased().contains("SHA256") && $0.name.lowercased().hasSuffix(".txt") })
+              dto.draft == false, dto.prerelease == false,
+              dto.target_commitish.utf8.count == 40,
+              dto.target_commitish.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              dto.tag_name == "privacy-\(dto.target_commitish.prefix(12))",
+              dto.html_url == "\(AppUpdateClient.releasesPageURL)/tag/\(dto.tag_name)",
+              let title = dto.name,
+              let number = title.split(separator: " ").dropFirst().first,
+              let semver = AppUpdateSemver.parse(String(number)), semver.prerelease.isEmpty,
+              title == "MacOverseas \(semver.normalizedString) · 隐私修复版 \(dto.target_commitish.prefix(7))",
+              let assets = dto.assets else { return nil }
 
-        let zipAsset: AppUpdateAsset? = zipDTO.map { a in
-            let apiURL = (a.url?.hasPrefix("https://api.github.com/") == true) ? a.url : nil
-            return AppUpdateAsset(
-                name: a.name,
-                browserDownloadURL: a.browser_download_url,
-                apiAssetURL: apiURL,
-                size: max(0, a.size ?? 0),
-                sha256: parseSHA256Digest(a.digest) ?? ""
-            )
+        let download = "\(AppUpdateClient.releasesPageURL)/download/\(dto.tag_name)/"
+        let api = "https://api.github.com/repos/\(AppUpdateClient.repoSlug)/releases/assets/"
+        func asset(named name: String) -> GitHubReleaseDTO.AssetDTO? {
+            guard let item = assets.first(where: { $0.name == name }),
+                  item.browser_download_url == download + name,
+                  let url = item.url, url.hasPrefix(api),
+                  let id = UInt64(url.dropFirst(api.count)), id > 0,
+                  url == api + String(id) else { return nil }
+            return item
         }
-
-        let shaAPI = (shaDTO?.url?.hasPrefix("https://api.github.com/") == true) ? shaDTO?.url : nil
+        guard let zip = asset(named: "MacOverseas-privacy.zip"),
+              let sums = asset(named: "SHA256.txt") else { return nil }
+        let digest = parseSHA256Digest(zip.digest)
         return AppUpdateRelease(
             tagName: dto.tag_name,
-            version: version,
-            title: (dto.name?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } ?? dto.tag_name,
+            version: semver.normalizedString,
+            title: title,
             notes: formatReleaseNotes(dto.body ?? ""),
             releasePageURL: dto.html_url,
-            zipAsset: zipAsset,
-            sha256AssetURL: shaDTO?.browser_download_url,
-            sha256AssetAPIURL: shaAPI,
-            checksumTrustedByGitHub: !(zipAsset?.sha256.isEmpty ?? true),
+            zipAsset: AppUpdateAsset(
+                name: zip.name,
+                browserDownloadURL: zip.browser_download_url,
+                apiAssetURL: zip.url,
+                size: max(0, zip.size ?? 0),
+                sha256: digest ?? ""
+            ),
+            sha256AssetURL: sums.browser_download_url,
+            sha256AssetAPIURL: sums.url,
+            checksumTrustedByGitHub: digest != nil,
             discoveredViaMirror: false
         )
-    }
-
-    static func extractTagFromRedirectLocation(_ location: String) -> String? {
-        guard let range = location.range(of: "/releases/tag/") else { return nil }
-        let tail = String(location[range.upperBound...])
-        let tag = tail.split(whereSeparator: { $0 == "?" || $0 == "#" || $0 == "/" }).first.map(String.init) ?? ""
-        guard !tag.isEmpty, AppUpdateSemver.parse(tag) != nil else { return nil }
-        return tag
     }
 
     /// Formats GitHub release markdown cleanly for native AppKit text display, removing raw SHA-256 footer blocks.
@@ -988,30 +988,15 @@ final class AppUpdateDownloader: NSObject, URLSessionDataDelegate {
     }
 }
 
-// MARK: - Release Metadata Fetcher (GitHub API -> GitHub Redirect -> Optional Mirror Discovery)
+// MARK: - Privacy Release Metadata (GitHub API)
 
 enum AppUpdateClient {
-    static let repoSlug = "yushu-ing/MacOverseas"
+    static let repoSlug = "zhsama/MacOverseas"
     static let latestAPIURL = "https://api.github.com/repos/\(repoSlug)/releases/latest"
-    static let latestWebURL = "https://github.com/\(repoSlug)/releases/latest"
     static let releasesPageURL = "https://github.com/\(repoSlug)/releases"
 
-    private final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest,
-            completionHandler: @escaping (URLRequest?) -> Void
-        ) {
-            completionHandler(nil)
-        }
-    }
-
-    static func fetchLatestRelease(
-        mirrorPrefix: String,
-        timeout: TimeInterval = 8
-    ) -> Result<AppUpdateRelease, AppUpdateError> {
+    // A redirect only identifies a commit. Require the fork's metadata before using a download mirror.
+    static func fetchLatestRelease(timeout: TimeInterval = 8) -> Result<AppUpdateRelease, AppUpdateError> {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.timeoutIntervalForRequest = timeout
@@ -1019,104 +1004,45 @@ enum AppUpdateClient {
         let session = URLSession(configuration: cfg)
         defer { session.invalidateAndCancel() }
 
-        var directFailure: AppUpdateError?
-
-        // 1) Primary: Direct GitHub Releases API (returns JSON + native SHA-256 digest + API asset route)
-        if let apiURL = URL(string: latestAPIURL) {
-            var req = URLRequest(url: apiURL)
-            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            req.setValue("MacOverseas/\(appVersionString)", forHTTPHeaderField: "User-Agent")
-            switch syncFetch(session: session, request: req, maxBytes: 4 * 1024 * 1024) {
-            case .success(let (data, status)):
-                if status == 200, var rel = AppUpdateReleaseParser.parseGitHubReleaseJSON(data) {
-                    if let zip = rel.zipAsset, zip.sha256.isEmpty {
-                        if let fetchedHash = fetchDirectSHA256FromSums(
-                            session: session,
-                            browserURL: rel.sha256AssetURL,
-                            apiURL: rel.sha256AssetAPIURL,
-                            filename: zip.name
-                        ) {
-                            var updatedZip = zip
-                            updatedZip.sha256 = fetchedHash
-                            rel = AppUpdateRelease(
-                                tagName: rel.tagName,
-                                version: rel.version,
-                                title: rel.title,
-                                notes: rel.notes,
-                                releasePageURL: rel.releasePageURL,
-                                zipAsset: updatedZip,
-                                sha256AssetURL: rel.sha256AssetURL,
-                                sha256AssetAPIURL: rel.sha256AssetAPIURL,
-                                checksumTrustedByGitHub: true,
-                                discoveredViaMirror: false
-                            )
-                        }
-                    }
-                    return .success(rel)
-                } else {
-                    directFailure = .httpStatus(status, mirrorUsed: nil)
-                }
-            case .failure(let err):
-                directFailure = .network(err.localizedDescription, mirrorUsed: nil)
+        guard let apiURL = URL(string: latestAPIURL) else {
+            return .failure(.network(URLError(.badURL).localizedDescription, mirrorUsed: nil))
+        }
+        var req = URLRequest(url: apiURL)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("MacOverseas/\(appVersionString)", forHTTPHeaderField: "User-Agent")
+        switch syncFetch(session: session, request: req, maxBytes: 4 * 1024 * 1024) {
+        case .success(let (data, status)):
+            guard status == 200 else { return .failure(.httpStatus(status, mirrorUsed: nil)) }
+            guard let rel = AppUpdateReleaseParser.parseGitHubReleaseJSON(data), var zip = rel.zipAsset else {
+                return .failure(.network(L(
+                    "未找到符合要求的隐私修复版。",
+                    ja: "有効なプライバシー修正版が見つかりません。",
+                    en: "No valid privacy release found."
+                ), mirrorUsed: nil))
             }
+            if rel.checksumTrustedByGitHub { return .success(rel) }
+            guard let hash = fetchDirectSHA256FromSums(
+                session: session,
+                browserURL: rel.sha256AssetURL,
+                apiURL: rel.sha256AssetAPIURL,
+                filename: zip.name
+            ) else { return .failure(.missingChecksum) }
+            zip.sha256 = hash
+            return .success(AppUpdateRelease(
+                tagName: rel.tagName,
+                version: rel.version,
+                title: rel.title,
+                notes: rel.notes,
+                releasePageURL: rel.releasePageURL,
+                zipAsset: zip,
+                sha256AssetURL: rel.sha256AssetURL,
+                sha256AssetAPIURL: rel.sha256AssetAPIURL,
+                checksumTrustedByGitHub: true,
+                discoveredViaMirror: false
+            ))
+        case .failure(let err):
+            return .failure(.network(err.localizedDescription, mirrorUsed: nil))
         }
-
-        // 2) Fallback: Direct github.com /releases/latest redirect (survives api.github.com 403/429 rate limits)
-        if let tag = probeLatestTag(urlString: latestWebURL, timeout: timeout) {
-            let semver = AppUpdateSemver.parse(tag)?.normalizedString ?? tag
-            let zipName = "MacOverseas-\(semver)-macOS-Universal.zip"
-            let zipURL = "https://github.com/\(repoSlug)/releases/download/\(tag)/\(zipName)"
-            let shaURL = "https://github.com/\(repoSlug)/releases/download/\(tag)/MacOverseas-\(semver)-SHA256.txt"
-            let fetchedHash = fetchDirectSHA256FromSums(session: session, browserURL: shaURL, apiURL: nil, filename: zipName) ?? ""
-            let zipAsset = AppUpdateAsset(
-                name: zipName,
-                browserDownloadURL: zipURL,
-                apiAssetURL: nil,
-                size: 0,
-                sha256: fetchedHash
-            )
-            return .success(
-                AppUpdateRelease(
-                    tagName: tag,
-                    version: semver,
-                    title: tag,
-                    notes: "",
-                    releasePageURL: "https://github.com/\(repoSlug)/releases/tag/\(tag)",
-                    zipAsset: zipAsset,
-                    sha256AssetURL: shaURL,
-                    sha256AssetAPIURL: nil,
-                    checksumTrustedByGitHub: !fetchedHash.isEmpty,
-                    discoveredViaMirror: false
-                )
-            )
-        }
-
-        // 3) Read-only discovery fallback via user-configured mirror (never blindly trusted for binary swap)
-        let cleanMirror = mirrorPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !cleanMirror.isEmpty {
-            let mirroredLatest = AppUpdateMirror.apply(prefix: cleanMirror, to: latestWebURL)
-            if let tag = probeLatestTag(urlString: mirroredLatest, timeout: timeout) {
-                let semver = AppUpdateSemver.parse(tag)?.normalizedString ?? tag
-                let zipName = "MacOverseas-\(semver)-macOS-Universal.zip"
-                let zipURL = "https://github.com/\(repoSlug)/releases/download/\(tag)/\(zipName)"
-                return .success(
-                    AppUpdateRelease(
-                        tagName: tag,
-                        version: semver,
-                        title: tag,
-                        notes: "",
-                        releasePageURL: "https://github.com/\(repoSlug)/releases/tag/\(tag)",
-                        zipAsset: AppUpdateAsset(name: zipName, browserDownloadURL: zipURL, apiAssetURL: nil, size: 0, sha256: ""),
-                        sha256AssetURL: nil,
-                        sha256AssetAPIURL: nil,
-                        checksumTrustedByGitHub: false,
-                        discoveredViaMirror: true
-                    )
-                )
-            }
-        }
-
-        return .failure(directFailure ?? .network(L("无法连接到 GitHub", ja: "GitHub に接続できません", en: "Unable to reach GitHub"), mirrorUsed: nil))
     }
 
     private static func fetchDirectSHA256FromSums(
@@ -1142,42 +1068,6 @@ enum AppUpdateClient {
             }
         }
         return nil
-    }
-
-    private static func probeLatestTag(urlString: String, timeout: TimeInterval) -> String? {
-        guard let url = URL(string: urlString), url.scheme?.lowercased() == "https" else { return nil }
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
-        cfg.timeoutIntervalForRequest = timeout
-        cfg.timeoutIntervalForResource = timeout + 2
-        let del = NoRedirectDelegate()
-        let session = URLSession(configuration: cfg, delegate: del, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-
-        var req = URLRequest(url: url)
-        req.httpMethod = "GET"
-        req.setValue("MacOverseas/\(appVersionString)", forHTTPHeaderField: "User-Agent")
-        let sem = DispatchSemaphore(value: 0)
-        var resolvedTag: String?
-        session.dataTask(with: req) { data, resp, _ in
-            if let http = resp as? HTTPURLResponse {
-                if let loc = http.value(forHTTPHeaderField: "Location"),
-                   let tag = AppUpdateReleaseParser.extractTagFromRedirectLocation(loc) {
-                    resolvedTag = tag
-                } else if let finalURL = http.url?.absoluteString,
-                          let tag = AppUpdateReleaseParser.extractTagFromRedirectLocation(finalURL) {
-                    resolvedTag = tag
-                } else if let data, !data.isEmpty,
-                          let snippet = String(data: data.prefix(64 * 1024), encoding: .utf8),
-                          let range = snippet.range(of: "/\(repoSlug)/releases/tag/"),
-                          let tag = AppUpdateReleaseParser.extractTagFromRedirectLocation(String(snippet[range.lowerBound...])) {
-                    resolvedTag = tag
-                }
-            }
-            sem.signal()
-        }.resume()
-        _ = sem.wait(timeout: .now() + timeout + 2)
-        return resolvedTag
     }
 
     private static func syncFetch(
@@ -1901,7 +1791,7 @@ final class AppUpdateCoordinator {
         }
     }
 
-    func checkForUpdates(silent: Bool, bypassMirror: Bool = false) {
+    func checkForUpdates(silent: Bool) {
         switch state {
         case .checking, .downloading, .installing:
             return
@@ -1918,14 +1808,13 @@ final class AppUpdateCoordinator {
 
         checkToken += 1
         let token = checkToken
-        let mirror = bypassMirror ? "" : mirrorPrefix
         let curVer = currentVersion
         if !silent {
             state = .checking
         }
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let res = AppUpdateClient.fetchLatestRelease(mirrorPrefix: mirror)
+            let res = AppUpdateClient.fetchLatestRelease()
             DispatchQueue.main.async { [weak self] in
                 guard let self, token == self.checkToken else { return }
                 switch res {

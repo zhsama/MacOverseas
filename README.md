@@ -191,7 +191,7 @@
 ### 3. 网络请求与隐私说明
 
 - 应用不含任何统计埋点或广告 SDK，不收集、不上传个人身份信息。
-- 体检与自动更新期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性、Star 数及 GitHub Releases 版本检查与更新包下载，下载包强制校验官方 SHA-256 与代码签名；仅当你主动配置自备 `https://` 加速镜像前缀时才会经镜像拉取更新包，仍强制按 GitHub 官方 SHA-256 校验）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（仅本地 DNS 解析检测 Fake-IP）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
+- 体检与自动更新期间会向以下外部端点发起必要只读请求：`api.github.com` / `github.com`（连通性、Star 数及 隐私修复版仓库 [zhsama/MacOverseas](https://github.com/zhsama/MacOverseas/releases) 的 GitHub Releases 版本检查与更新包下载，下载包强制校验官方 SHA-256 与代码签名；仅当你主动配置自备 `https://` 加速镜像前缀时才会经镜像拉取更新包，仍强制按 GitHub 官方 SHA-256 校验）、Apple 公开探针域名（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（仅本地 DNS 解析检测 Fake-IP）、`chatgpt.com/cdn-cgi/trace`，以及 `my.ippure.com`（不可达时自动降级 `ipinfo.io`）用于评估出口纯净度。
 - 「Siri 使用任何模型」仅在点击刷新或测试时用当前输入的密钥直连所选地址，不保存。保存后，对话、撰写及视觉内容只发往所选服务。官方 OpenAI 地址为 `https://api.openai.com/v1`，请求设置 `store: false`，仍适用 [OpenAI 数据保留规则](https://developers.openai.com/api/docs/guides/your-data)。桥接拒绝重定向、未知请求和禁用功能，不会改投千问。
 - 绘图跟随对话服务时可使用参考图。另选绘图服务需独立密钥，绘图提示词会发送给该服务，参考图不会跨服务发送。仅接收直接返回的图片数据，不下载第三方链接。
 - 完整公网 IP 仅在内存中完成分流比对后即刻脱敏为 `a.b.*.*` 并丢弃，界面展示、脱敏报告与 AI 提示词均不包含完整真实 IP、经纬度坐标、密码、API Key 或订阅链接（出口为 `CN` 或非代理本地家宽直连时进一步隐藏 ASN、运营商与城市信息）。

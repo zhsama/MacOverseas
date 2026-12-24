@@ -189,7 +189,7 @@ Apple News や海外版マップのために誤って SIP を無効化したり�
 ### 3. 外部通信とプライバシーについて
 
 - 本アプリは分析 SDK や広告 SDK を一切含まず、個人情報を収集・送信しません。
-- 診断およびアップデート確認時には以下の公開エンドポイントへ必要なリクエストのみを送信します：`api.github.com` / `github.com`（到達性・Star 数および GitHub Releases のバージョン確認・更新パッケージ取得、取得時は GitHub 公式 SHA-256 とコード署名を必須検証；任意のカスタム `https://` ミラーを設定した場合も GitHub 公式 SHA-256 検証を強制）、Apple 公開プローブ（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（Fake-IP 判定用の DNS 解決のみ）、`chatgpt.com/cdn-cgi/trace`、および清浄度評価用の `my.ippure.com`（到達不可時は `ipinfo.io` へ自動フォールバック）。
+- 診断およびアップデート確認時には以下の公開エンドポイントへ必要なリクエストのみを送信します：`api.github.com` / `github.com`（到達性・Star 数および プライバシー修正版 [zhsama/MacOverseas](https://github.com/zhsama/MacOverseas/releases) の GitHub Releases のバージョン確認・更新パッケージ取得、取得時は GitHub 公式 SHA-256 とコード署名を必須検証；任意のカスタム `https://` ミラーを設定した場合も GitHub 公式 SHA-256 検証を強制）、Apple 公開プローブ（`ls.apple.com`、`guzzoni.apple.com`、`gs-loc.apple.com`、`apple-relay.*`、`mask-api.icloud.com`、`updates.cdn-apple.com`）、`cp4.cloudflare.com`（Fake-IP 判定用の DNS 解決のみ）、`chatgpt.com/cdn-cgi/trace`、および清浄度評価用の `my.ippure.com`（到達不可時は `ipinfo.io` へ自動フォールバック）。
 - モデルの更新と接続テストには入力したキーだけを使い、保存しません。会話、作文、画像認識の送信先は選択したサービスに限定します。OpenAI では `https://api.openai.com/v1` と `store: false` を使用し、[OpenAI のデータ保持規則](https://developers.openai.com/api/docs/guides/your-data) が適用されます。リダイレクト、未対応の要求、無効な機能は拒否し、Qwen には転送しません。
 - 別の画像サービスを指定する場合は専用のキーが必要です。そのサービスに画像用プロンプトを送信します。参照画像は会話と同じサービスに限定し、応答の URL から画像をダウンロードしません。
 - グローバル IP の完全な値はメモリ上で出口比較した直後に `a.b.*.*` へマスクして破棄され、画面表示・診断レポート・AI プロンプトのいずれにも実 IP・正確な緯度経度・パスワード・API キー・購読 URL は含まれません（出口が `CN` またはプロキシなしのローカル直結回線の場合は都市・ISP・ASN も自動的に非表示にします）。
