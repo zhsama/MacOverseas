@@ -941,6 +941,8 @@ final class AboutSocialDockButton: NSButton {
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
+    var dockTitleDisplayWidth: CGFloat { titleLabel.frame.width }
+    var dockTitleNeededWidth: CGFloat { ceil(titleLabel.fittingSize.width) }
     var dockSubDisplayWidth: CGFloat { subLabel.frame.width }
     var dockSubNeededWidth: CGFloat { ceil(subLabel.fittingSize.width) }
 
@@ -1019,14 +1021,18 @@ final class AboutSocialDockButton: NSButton {
         CATransaction.setDisableActions(true)
         shading.frame = bounds
         CATransaction.commit()
-        let iconSide: CGFloat = bounds.height <= 72 ? 30 : 34
-        let iconY: CGFloat = bounds.height <= 72 ? 4 : 6
+        let spacious = bounds.height >= 74
+        let iconSide: CGFloat = spacious ? 36 : (bounds.height <= 72 ? 30 : 34)
+        let iconY: CGFloat = spacious ? 6 : (bounds.height <= 72 ? 4 : 6)
+        iconPlate.layer?.cornerRadius = spacious ? 10 : 9
         iconPlate.frame = NSRect(x: ((bounds.width - iconSide) / 2).rounded(), y: iconY, width: iconSide, height: iconSide)
-        let inset: CGFloat = (plateStyle == .whiteSquircle) ? 3 : 0
+        let inset: CGFloat = (plateStyle == .whiteSquircle) ? 3.5 : 0
         iconView.frame = iconPlate.bounds.insetBy(dx: inset, dy: inset)
-        let titleY: CGFloat = iconY + iconSide + 3
-        titleLabel.frame = NSRect(x: 1, y: titleY, width: bounds.width - 2, height: 14)
-        subLabel.frame = NSRect(x: 1, y: titleY + 15, width: bounds.width - 2, height: 13)
+        titleLabel.font = .systemFont(ofSize: spacious ? 11.5 : 10.5, weight: .semibold)
+        subLabel.font = .systemFont(ofSize: spacious ? 9.8 : 8.8, weight: .regular)
+        let titleY: CGFloat = iconY + iconSide + (spacious ? 4 : 3)
+        titleLabel.frame = NSRect(x: 2, y: titleY, width: bounds.width - 4, height: spacious ? 15 : 14)
+        subLabel.frame = NSRect(x: 2, y: titleY + (spacious ? 15 : 15), width: bounds.width - 4, height: spacious ? 14 : 13)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1336,130 +1342,78 @@ final class AboutAvatarButton: NSButton {
     }
 }
 
-/// Prominent featured official-website card in the About modal (yushu.ing), designed to pop immediately on first glance.
-final class AboutWebsiteHeroButton: NSButton {
-    private let logoPlate = NSView()
-    private let logoView = NSImageView()
-    private let titleLabel = NSTextField(labelWithString: "")
-    private let urlLabel = NSTextField(labelWithString: "")
-    private let ctaPill = NSView()
-    private let ctaLabel = NSTextField(labelWithString: "")
-    private let shading = CALayer()
-    private let onClick: () -> Void
-    private var hot = false { didSet { updateFeedback() } }
-    private var tracking: NSTrackingArea?
+/// Subtle non-interactive top-left Bilibili pink radial glow matching Touyin official website's author card.
+final class AboutAmbientGlowView: NSView {
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 23
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let pink = NSColor(calibratedRed: 0.984, green: 0.447, blue: 0.600, alpha: dark ? 0.13 : 0.085)
+        let midPink = NSColor(calibratedRed: 0.984, green: 0.447, blue: 0.600, alpha: dark ? 0.04 : 0.025)
+        let glowRect = NSRect(x: -110, y: -70, width: 420, height: 220)
+        NSGradient(colorsAndLocations: (pink, 0.0), (midPink, 0.45), (.clear, 1.0))?
+            .draw(in: glowRect, relativeCenterPosition: NSPoint(x: -0.35, y: -0.35))
+    }
+}
+
+/// Compact Bilibili pink creator badge pill matching Touyin official website's `.bili-badge`.
+final class AboutBiliBadgeView: NSView {
+    private let iconView = NSImageView()
+    private let label = NSTextField(labelWithString: "")
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
-    var heroTitleDisplayWidth: CGFloat { titleLabel.frame.width }
-    var heroTitleNeededWidth: CGFloat { ceil(titleLabel.fittingSize.width) }
-    var heroCTADisplayWidth: CGFloat { ctaLabel.frame.width }
-    var heroCTANeededWidth: CGFloat { ceil(ctaLabel.fittingSize.width) }
+    var badgeDisplayWidth: CGFloat { label.frame.width }
+    var badgeNeededWidth: CGFloat { ceil(label.fittingSize.width) }
 
-    init(
-        title: String,
-        urlDisplay: String,
-        ctaText: String,
-        logo: NSImage?,
-        toolTip: String,
-        action: @escaping () -> Void
-    ) {
-        self.onClick = action
+    init(text: String) {
         super.init(frame: .zero)
-        let buttonCell = LaunchButtonCell(textCell: "")
-        buttonCell.highlightChanged = { [weak self] in self?.updateFeedback() }
-        cell = buttonCell
-        self.title = ""
-        isBordered = false
-        setButtonType(.momentaryPushIn)
-        setAccessibilityLabel("\(title) \(urlDisplay)")
-        self.toolTip = toolTip
-
         wantsLayer = true
-        layer?.cornerRadius = 11
+        layer?.cornerRadius = 10
         layer?.cornerCurve = .continuous
-        shading.cornerRadius = 11
-        shading.cornerCurve = .continuous
-        layer?.addSublayer(shading)
 
-        logoPlate.wantsLayer = true
-        logoPlate.layer?.backgroundColor = NSColor.white.cgColor
-        logoPlate.layer?.cornerRadius = 8
-        logoPlate.layer?.cornerCurve = .continuous
-        logoPlate.layer?.masksToBounds = true
-        logoPlate.layer?.borderWidth = 0.65
-        logoPlate.layer?.borderColor = NSColor.systemBlue.withAlphaComponent(0.24).cgColor
-        addSubview(logoPlate)
+        iconView.image = NSImage(systemSymbolName: "tv.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9.5, weight: .bold))
+        iconView.imageAlignment = .alignCenter
+        iconView.setAccessibilityElement(false)
+        addSubview(iconView)
 
-        if let logo {
-            logoView.image = logo
-            logoView.imageScaling = .scaleProportionallyUpOrDown
-        } else {
-            logoView.image = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 16, weight: .semibold))
-            logoView.contentTintColor = .systemBlue
-        }
-        logoView.setAccessibilityElement(false)
-        logoPlate.addSubview(logoView)
+        label.stringValue = text
+        label.font = .systemFont(ofSize: 10.5, weight: .bold)
+        label.alignment = .left
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(label)
 
-        titleLabel.stringValue = title
-        titleLabel.font = .systemFont(ofSize: 12, weight: .bold)
-        titleLabel.textColor = .labelColor
-        titleLabel.alignment = .left
-        titleLabel.lineBreakMode = .byTruncatingTail
-        addSubview(titleLabel)
-
-        urlLabel.stringValue = urlDisplay
-        urlLabel.font = .monospacedSystemFont(ofSize: 10.5, weight: .semibold)
-        urlLabel.textColor = .systemBlue
-        urlLabel.alignment = .left
-        urlLabel.lineBreakMode = .byTruncatingTail
-        addSubview(urlLabel)
-
-        ctaPill.wantsLayer = true
-        ctaPill.layer?.backgroundColor = NSColor.systemBlue.cgColor
-        ctaPill.layer?.cornerRadius = 12
-        ctaPill.layer?.cornerCurve = .continuous
-        addSubview(ctaPill)
-
-        ctaLabel.stringValue = ctaText
-        ctaLabel.font = .systemFont(ofSize: 10.5, weight: .semibold)
-        ctaLabel.textColor = .white
-        ctaLabel.alignment = .center
-        ctaLabel.lineBreakMode = .byTruncatingTail
-        ctaPill.addSubview(ctaLabel)
-
-        target = self
-        self.action = #selector(tapped)
+        setAccessibilityElement(true)
+        setAccessibilityLabel(text)
         updateLayer()
     }
 
     required init?(coder: NSCoder) { fatalError() }
-    @objc private func tapped() { onClick() }
-    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+
+    override var fittingSize: NSSize {
+        let textW = ceil(label.fittingSize.width) + 2
+        return NSSize(width: 8 + 12 + 4 + textW + 8, height: 20)
+    }
 
     override func layout() {
         super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shading.frame = bounds
-        CATransaction.commit()
-
-        let logoSide: CGFloat = 28
-        logoPlate.frame = NSRect(x: 9, y: ((bounds.height - logoSide) / 2).rounded(), width: logoSide, height: logoSide)
-        logoView.frame = logoPlate.bounds.insetBy(dx: 2, dy: 2)
-
-        let ctaTextW = ceil(ctaLabel.fittingSize.width) + 2
-        let ctaW = min(92, max(62, ctaTextW + 14))
-        let ctaH: CGFloat = 24
-        ctaPill.frame = NSRect(x: bounds.width - ctaW - 9, y: ((bounds.height - ctaH) / 2).rounded(), width: ctaW, height: ctaH)
-        ctaLabel.frame = NSRect(x: 4, y: ((ctaH - 14) / 2).rounded(), width: ctaW - 8, height: 14)
-
-        let textX: CGFloat = 45
-        let textW = max(60, ctaPill.frame.minX - textX - 6)
-        titleLabel.frame = NSRect(x: textX, y: 7, width: textW, height: 15)
-        urlLabel.frame = NSRect(x: textX, y: 23, width: textW, height: 14)
+        iconView.frame = NSRect(x: 8, y: ((bounds.height - 12) / 2).rounded(), width: 12, height: 12)
+        let textX: CGFloat = 24
+        label.frame = NSRect(x: textX, y: ((bounds.height - 14) / 2).rounded(), width: max(20, bounds.width - textX - 8), height: 14)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -1470,30 +1424,69 @@ final class AboutWebsiteHeroButton: NSButton {
 
     override func updateLayer() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        layer?.backgroundColor = NSColor.systemBlue.withAlphaComponent(dark ? 0.22 : 0.11).cgColor
-        layer?.borderWidth = 1.15
-        layer?.borderColor = NSColor.systemBlue.withAlphaComponent(dark ? 0.56 : 0.40).cgColor
-        urlLabel.textColor = dark ? NSColor(calibratedRed: 0.44, green: 0.72, blue: 1.0, alpha: 1.0) : .systemBlue
+        let pinkInk = dark
+            ? NSColor(calibratedRed: 0.984, green: 0.447, blue: 0.600, alpha: 1.0)
+            : NSColor(calibratedRed: 0.855, green: 0.235, blue: 0.435, alpha: 1.0)
+        let pinkTint = NSColor(calibratedRed: 0.984, green: 0.447, blue: 0.600, alpha: 1.0)
+        layer?.backgroundColor = pinkTint.withAlphaComponent(dark ? 0.17 : 0.11).cgColor
+        layer?.borderWidth = 0.75
+        layer?.borderColor = pinkTint.withAlphaComponent(dark ? 0.34 : 0.28).cgColor
+        iconView.contentTintColor = pinkInk
+        label.textColor = pinkInk
+    }
+}
+
+/// Subtle frosted topic chip pill matching Touyin official website's `.author-topic` (`# AI`, `# 自媒体`).
+final class AboutTopicPillView: NSView {
+    private let label = NSTextField(labelWithString: "")
+
+    override var isFlipped: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+
+    var topicDisplayWidth: CGFloat { label.frame.width }
+    var topicNeededWidth: CGFloat { ceil(label.fittingSize.width) }
+
+    init(text: String) {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+
+        label.stringValue = text
+        label.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        label.alignment = .center
+        label.lineBreakMode = .byTruncatingTail
+        addSubview(label)
+
+        setAccessibilityElement(true)
+        setAccessibilityLabel(text)
+        updateLayer()
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var fittingSize: NSSize {
+        let textW = ceil(label.fittingSize.width) + 2
+        return NSSize(width: textW + 18, height: 20)
     }
 
-    override func mouseEntered(with event: NSEvent) { hot = true }
-    override func mouseExited(with event: NSEvent) { hot = false }
+    override func layout() {
+        super.layout()
+        label.frame = NSRect(x: 8, y: ((bounds.height - 14) / 2).rounded(), width: max(18, bounds.width - 16), height: 14)
+    }
 
-    private func updateFeedback() {
-        let pressed = isEnabled && isHighlighted
-        let tint = pressed
-            ? NSColor.systemBlue.withAlphaComponent(0.18)
-            : NSColor.systemBlue.withAlphaComponent(hot ? 0.08 : 0)
-        GlassMotion.shade(shading, color: tint, pressed: pressed)
-        if let layer { GlassMotion.feedback(layer, scale: pressed ? 0.975 : (hot ? 1.015 : 1)) }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+        updateLayer()
+    }
+
+    override func updateLayer() {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        layer?.backgroundColor = (dark ? NSColor.white.withAlphaComponent(0.065) : NSColor.black.withAlphaComponent(0.045)).cgColor
+        layer?.borderWidth = 0.65
+        layer?.borderColor = (dark ? NSColor.white.withAlphaComponent(0.11) : NSColor.black.withAlphaComponent(0.08)).cgColor
+        label.textColor = dark ? NSColor.white.withAlphaComponent(0.82) : NSColor.black.withAlphaComponent(0.62)
     }
 }
 
@@ -1640,22 +1633,23 @@ final class AboutShopBannerButton: NSButton {
         let maxTextRight = ctaPill.frame.minX - 10
         let availW = max(120, maxTextRight - textX)
 
+        let topY: CGFloat = bounds.height >= 54 ? 9 : 8
         let titleW = min(ceil(titleLabel.fittingSize.width) + 2, availW * 0.45)
-        titleLabel.frame = NSRect(x: textX, y: 8, width: titleW, height: 16)
+        titleLabel.frame = NSRect(x: textX, y: topY, width: titleW, height: 16)
 
         let tagTextW = ceil(tagLabel.fittingSize.width) + 2
         let tagW = min(tagTextW + 12, max(44, maxTextRight - (titleLabel.frame.maxX + 6)))
         let tagH: CGFloat = 16
-        tagPill.frame = NSRect(x: titleLabel.frame.maxX + 6, y: 8, width: tagW, height: tagH)
+        tagPill.frame = NSRect(x: titleLabel.frame.maxX + 6, y: topY, width: tagW, height: tagH)
         tagLabel.frame = NSRect(x: 5, y: 1.5, width: max(20, tagW - 10), height: 13)
 
         let domainX = tagPill.frame.maxX + 7
         let domainAvailW = max(0, maxTextRight - domainX)
         let domainW = min(ceil(domainLabel.fittingSize.width) + 2, domainAvailW)
         domainLabel.isHidden = domainAvailW < 40
-        domainLabel.frame = NSRect(x: domainX, y: 9.5, width: domainW, height: 14)
+        domainLabel.frame = NSRect(x: domainX, y: topY + 1.5, width: domainW, height: 14)
 
-        subtitleLabel.frame = NSRect(x: textX, y: 28, width: availW, height: 15)
+        subtitleLabel.frame = NSRect(x: textX, y: topY + 20, width: availW, height: 15)
     }
 
     override func viewDidChangeEffectiveAppearance() {

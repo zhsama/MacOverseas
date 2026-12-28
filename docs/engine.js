@@ -137,7 +137,7 @@
     const regionMatch = raw.match(/国行机型[（(]([A-Z/]+)[)）]|中国本土モデル[（(]([A-Z/]+)[)）]|China Mainland(?:\s*\(([A-Z/]+)\))?|CH\/A/);
     const spoofedMatch = raw.match(/RegionSpoof\.kext=(?:true|present)/i);
     if (regionMatch && !spoofedMatch) {
-      issues.push({ level: "blocker", title: "国行 CH/A 设备硬件区码未伪装", fix: "仅解锁 Apple 智能 / 新 Siri 时需要用 enableMacosAI 伪装 LL/A（或 macOS 27.3+ 免关 SIP 用千问桥接）；解锁 Apple News / 国际地图完全无需关 SIP。" });
+      issues.push({ level: "blocker", title: "国行 CH/A 设备硬件区码未伪装", fix: "解锁海外 Apple 智能 / ChatGPT 需用内置半关 SIP（--without kext）+ enableMacosAI 伪装 LL/A（适用于 15.1–27.3.1+；仅 macOS 27.3 可免关 SIP 用千问桥接）；解锁 Apple News / 国际地图完全无需关 SIP。" });
     } else if (spoofedMatch) {
       ok.push("已检测到 RegionSpoof.kext（区码伪装层已就绪）");
     }
@@ -166,7 +166,7 @@
     } else if (/AITrack=CN\(Qwen\)/i.test(raw)) {
       const qbHealthy = !isQwenOSBlocked && /QwenBridge[^:\n]*:[^\n]*running=true[^\n]*hosts=true[^\n]*cert=true/i.test(raw);
       if (isQwenOSBlocked && !qbInstalled) {
-        issues.push({ level: "info", title: "当前处于 macOS 27.3.1+ 中国千问轨（免 SIP 千问桥接受系统策略拦截）", fix: "macOS 27.3.1+ 的 Anvil 框架要求系统内置根证书，免关 SIP 本地 CA 桥接不可用；如需海外原生 ChatGPT，请安装内置 RegionSpoof 切回海外轨。" });
+        issues.push({ level: "info", title: "当前处于 macOS 27.3.1+ 中国千问轨（免 SIP 千问桥接已失效）", fix: "macOS 27.3.1+ 的 Anvil 框架要求系统内置根证书，免关 SIP 本地 CA 桥接已失效且单纯关 SIP 也无法恢复；27.3.1+ 国行解决方案：使用软件内置「半关 SIP（--without kext）+ RegionSpoof」切回海外轨使用海外 Apple 智能与原生 ChatGPT。" });
       } else if (!qbHealthy && !isQwenOSBlocked) {
         issues.push({ level: "info", title: "当前处于 macOS 27.3 中国千问轨（CN(Qwen)）", fix: "可免关 SIP 启用「Siri 使用任何模型（千问桥接）」接入 Claude / DeepSeek / GPT / Gemini，或安装 RegionSpoof 切回海外 ChatGPT 轨。" });
       }
@@ -175,7 +175,7 @@
     if (qbInstalled) {
       const q = qbLine[0];
       if (isQwenOSBlocked) {
-        issues.push({ level: "blocker", title: "macOS 27.3.1+ 已拦截免 SIP 千问桥接（Anvil 强制系统内置根证书）", fix: "当前已安装的千问桥接会导致登录与 Siri 问答均失败；请打开 Mac解锁助手 → 安全回退（⌘0）或千问桥接页点击「停用并彻底清理」恢复原生千问。" });
+        issues.push({ level: "blocker", title: "macOS 27.3.1+ 已拦截免 SIP 千问桥接（Anvil 强制系统内置根证书）", fix: "当前已安装的千问桥接会导致登录与 Siri 问答均失败（单纯关 SIP 也无法恢复）；请打开 Mac解锁助手 → 安全回退（⌘0）或千问桥接页点击「停用并彻底清理」恢复原生千问，27.3.1+ 国行改用海外 AI 请走半关 SIP（--without kext）+ RegionSpoof 方案。" });
       } else if (/running=false|hosts=false|cert=false/i.test(q)) {
         issues.push({ level: "blocker", title: "千问桥接已安装但状态不完整（服务未运行 / hosts 或 CA 未就绪）", fix: "打开 Mac解锁助手 → Siri 使用任何模型，点击「重新启用桥接」自动修复，或点「停用并彻底清理」。" });
       } else if (/SystemQwen=disabled/i.test(q)) {

@@ -382,6 +382,8 @@ enum RegionSpoofOutcome: Equatable {
 }
 
 enum RegionSpoofParser {
+    static let auxKCRebuildShellCommand = "sudo kmutil clear-staging && sudo kmutil rebuild"
+
     static func stripANSI(_ raw: String) -> String {
         raw.replacingOccurrences(of: #"\u{001B}\[[0-9;]*[A-Za-z]"#, with: "", options: .regularExpression)
     }
@@ -421,9 +423,9 @@ enum RegionSpoofParser {
             if exitCode == 0 || log.contains("已移除 kext") {
                 return .needsReboot(
                     summary: L(
-                        "已卸载国行区码伪装扩展（RegionSpoof）。重启 Mac 后即恢复原厂出厂区码；如需恢复最高系统安全性，可在恢复模式「启动安全性实用工具」切回「完整安全性」并运行 csrutil enable。",
-                        ja: "地域コード偽装拡張（RegionSpoof）をアンインストールしました。Mac の再起動後に工場出荷時の地域コードへ戻ります。最高セキュリティへ戻す場合はリカバリモードの「起動セキュリティユーティリティ」で「完全なセキュリティ」へ戻し csrutil enable を実行してください。",
-                        en: "RegionSpoof has been uninstalled. Restart your Mac to restore the factory region code. To restore maximum security, switch back to Full Security in Startup Security Utility in Recovery Mode and run csrutil enable."
+                        "已移除 RegionSpoof 文件与自启项。若重启后仍显示 LL/A（Apple Silicon 内核缓存 AuxKC 残留），请在终端运行 sudo kmutil rebuild 并授权后重启，或在恢复模式切回「完整安全性」并执行 csrutil enable。",
+                        ja: "RegionSpoof 本体と起動項目を削除しました。再起動後も LL/A のまま（AuxKC 残留）の場合は、ターミナルで sudo kmutil rebuild を実行・承認して再起動するか、リカバリで「完全なセキュリティ」へ戻し csrutil enable を実行してください。",
+                        en: "Removed RegionSpoof files and LaunchDaemon. If LL/A persists after reboot (Apple Silicon AuxKC cache), run sudo kmutil rebuild in Terminal, authorize, and reboot—or restore Full Security and run csrutil enable in Recovery Mode."
                     ),
                     log: log
                 )

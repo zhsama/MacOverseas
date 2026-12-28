@@ -6,7 +6,7 @@
 
 - **Repository:** https://github.com/yushu-ing/MacOverseas
 - **Web Guide & Online Diagnostic Analyzer:** https://yushu-ing.github.io/MacOverseas/
-- **Latest Release:** v1.4.2 (Universal 2 DMG / ZIP + SHA-256 checksums) — https://github.com/yushu-ing/MacOverseas/releases
+- **Latest Release:** v1.4.8 (Universal 2 DMG / ZIP + SHA-256 checksums) — https://github.com/yushu-ing/MacOverseas/releases
 - **Tech Stack:** 100% Native Swift + AppKit (`macOS 13+`, automatic Liquid Glass on `macOS 26+`), zero Electron/WebView overhead.
 - **License:** GNU GPL-3.0 (original code); bundled `enableMacosAI` component under Apache-2.0; credits `chuupiAye/macgps` and `SirilLM/siri-llm` (MIT).
 - **Privacy & Security Posture:**
@@ -17,11 +17,11 @@
 
 ## Core Problems Solved (8 Launchpad Scenarios)
 
-1. **Siri Any-Model Bridge / Siri 接入任意大模型 (Zero SIP, Apple Silicon + macOS 27.3 `26C62` China Qwen Track; blocked on `27.3.1+`)**
-   - Connects macOS 27.3 (`26C62`) Siri & Writing Tools to **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic-compatible LLM** with real-time SSE streaming — **without disabling SIP** (note: `macOS 27.3.1 (26C91)+` enforces System Root TLS anchoring in `com.apple.anvil`, blocking local-CA bridging while SIP is enabled).
+1. **Siri Any-Model Bridge / Siri 接入任意大模型 (Zero SIP, Apple Silicon + `macOS 27.3 (26C62)` only; blocked on `27.3.1+`)**
+   - Connects macOS 27.3 (`26C62`) Siri & Writing Tools to **Claude, DeepSeek, GPT, Gemini, Grok, or any custom OpenAI/Anthropic-compatible LLM** with real-time SSE streaming — **without disabling SIP** (note: `macOS 27.3.1 (26C91)+` enforces System Root TLS anchoring in `com.apple.anvil`, blocking local-CA bridging even if SIP is disabled; `27.3.1+` `CH/A` Macs should use the built-in half-SIP `RegionSpoof` overseas route below).
    - Includes **Instant Local Sign-In** (no China `+86` phone number or Qwen account needed; zero auth traffic sent to Alibaba) plus optional transparent passthrough for official `+86` Qwen login.
-2. **Apple Intelligence / 国行 Mac 解锁 Apple 智能 (Apple Silicon + macOS 15.1+, CN/JA UI 15.4+)**
-   - Built-in `enableMacosAI` (`RegionSpoof.kext`) for China Mainland (`CH/A` → `LL/A`) Macs using narrow `csrutil enable --without kext` (not full SIP disable), plus overseas location lock, Apple Account check, and proxy TUN/PCC guidance. Overseas Macs do **not** touch SIP or install any kext.
+2. **Apple Intelligence / 国行 Mac 解锁海外 Apple 智能 (Apple Silicon + macOS 15.1+, CN/JA UI 15.4+, incl. `27.3.1+` half-SIP route)**
+   - Built-in **half-SIP** `enableMacosAI` (`RegionSpoof.kext`) for China Mainland (`CH/A` → `LL/A`) Macs using narrow `csrutil enable --without kext` (not full SIP disable; works on `macOS 15.1–27.3.1+`), plus overseas location lock, Apple Account check, and proxy TUN/PCC guidance. Overseas Macs do **not** touch SIP or install any kext.
 3. **ChatGPT Siri Extension (Apple Silicon + macOS 15.2+)**
    - Diagnoses OpenAI egress compatibility (avoiding CN/HK), `apple-relay` PCC reachability, legacy Apple MITM conflicts, and OAuth callback routing.
 4. **Apple News & News+ (Zero SIP, macOS 13+, Apple Silicon & Intel)**

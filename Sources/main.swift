@@ -241,6 +241,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     #if LAUNCHPAD_TEST
     var lastLaunchedTarget: ScenarioLaunchTarget?
     var lastOpenedExternalURL: String?
+    var lastLaunchedCommandScriptURL: URL?
+    var testCommandScriptDirectory: URL?
     var testStuckReasonOverride: AppUpdateStuckReason?
     #endif
 
@@ -401,7 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showFeedbackModal()
             },
-            360, 8, 92, 29
+            360, 8, 90, 29
         )
         feedbackButton.font = .systemFont(ofSize: 12, weight: .medium)
         feedbackButton.toolTip = L(
@@ -419,7 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showStarSupportModal()
             },
-            456, 8, 102, 29
+            454, 8, 102, 29
         )
         starButton.font = .systemFont(ofSize: 12, weight: .medium)
         starButton.toolTip = L(
@@ -436,21 +438,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             ) { [weak self] _ in
                 self?.showAbout()
             },
-            562, 8, 92, 29
+            560, 8, 92, 29
         )
         aboutButton.font = .systemFont(ofSize: 12, weight: .medium)
         aboutButton.toolTip = L(
-            "关于小宇、橘皮阿一与宇数工作室（官网 yushu.ing、社交主页与开源项目）",
-            ja: "小宇・Chuupiayi・Yushu Studio について（公式サイト・SNS・オープンソース作品）",
-            en: "About Xiaoyu, Chuupiayi & Yushu Studio (yushu.ing, social links & open-source projects)"
+            "关于作者小宇与宇数工作室（B 站 / 公众号 / 宇数小店 / 官网 yushu.ing）",
+            ja: "作者・小宇と Yushu Studio について（SNS・Yushu ショップ・公式サイト）",
+            en: "About Xiaoyu & Yushu Studio (social links, Yushu Shop & yushu.ing)"
         )
 
         moreButton = grid.place(
             LaunchActionButton(L("更多", ja: "その他", en: "More"), symbol: "ellipsis", iconOnly: true) { [weak self] sender in
                 self?.showMoreMenu(sender)
             },
-            658, 8, 32, 29
+            659, 8, 29, 29
         )
+        layoutTopbarPills()
         heading = grid.addText(L("你要解锁什么？", ja: "何を有効にしますか？", en: "What to unlock?"), 28, 46, 440, 34, size: 23, weight: .bold, alignment: .left)
         statusBadge = GlassBadgePill(text: L("正在体检…", ja: "診断中…", en: "Checking…"), tint: .secondaryLabelColor, fontSize: 10.5)
         grid.place(statusBadge, 28, 80, 110, 20)
@@ -587,12 +590,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         )
         aboutButton?.updateAppearance(title: L("关于作者", ja: "作者紹介", en: "About"))
         aboutButton?.toolTip = L(
-            "关于小宇、橘皮阿一与宇数工作室（官网 yushu.ing、社交主页与开源项目）",
-            ja: "小宇・Chuupiayi・Yushu Studio について（公式サイト・SNS・オープンソース作品）",
-            en: "About Xiaoyu, Chuupiayi & Yushu Studio (yushu.ing, social links & open-source projects)"
+            "关于作者小宇与宇数工作室（B 站 / 公众号 / 宇数小店 / 官网 yushu.ing）",
+            ja: "作者・小宇と Yushu Studio について（SNS・Yushu ショップ・公式サイト）",
+            en: "About Xiaoyu & Yushu Studio (social links, Yushu Shop & yushu.ing)"
         )
         moreButton?.setAccessibilityLabel(L("更多", ja: "その他", en: "More"))
         moreButton?.toolTip = L("更多", ja: "その他", en: "More")
+        layoutTopbarPills()
         recoveryButton?.updateAppearance(title: L("安全回退", ja: "安全な復元", en: "Restore"))
         recoveryButton?.toolTip = L(
             "安全回退与系统升级准备：一键恢复定位与国家码、还原地区、清理千问桥接或卸载区码扩展 (⌘0)",
@@ -707,7 +711,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.showProxyCleanlinessModal()
             })
             if state.supportsAppleIntelligenceVersionGuide {
-                menu.addItem(MenuClosureItem(L("Apple 智能版本差异（27.3+ / 以下）…", ja: "Apple Intelligence OS 比較（27.3 以降／未満）…", en: "Apple Intelligence OS Differences (27.3+ vs. Earlier)…")) { [weak self] in
+                menu.addItem(MenuClosureItem(L("Apple 智能版本差异（27.3 / 非 27.3）…", ja: "Apple Intelligence OS 比較（27.3／他版）…", en: "Apple Intelligence OS Differences (27.3 vs. Others)…")) { [weak self] in
                     self?.showAppleIntelligenceVersionModal()
                 })
             }
@@ -873,6 +877,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             symbol: clean.grade.symbolName,
             symbolTint: cleanlinessTint(for: clean.grade)
         )
+        layoutTopbarPills()
         cleanlinessButton.isEnabled = (overlay == nil)
         if wasLoading, let layer = cleanlinessButton.layer {
             GlassMotion.spring(layer, from: GlassMotion.centered(layer, scale: 0.97, offsetY: 3))
@@ -905,6 +910,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func openRecoveryCard() {
         guard !checking, !busyOperation, let state else { NSSound.beep(); return }
         showRecoveryCard(state.snapshot)
+    }
+
+    private func layoutTopbarPills() {
+        guard let macGPSButton, let cleanlinessButton, let feedbackButton, let starButton, let aboutButton, let moreButton else { return }
+        let minLeft: CGFloat = 84
+        let rightEdge: CGFloat = 688
+        let gap: CGFloat = 4
+        let moreW: CGFloat = 29
+        let pillH: CGFloat = 29
+        let pillY: CGFloat = 8
+
+        let cleanlinessCandidates: [String] = {
+            switch AppLanguageManager.current {
+            case .zhHans: return ["纯净度 100 · 极纯净", "纯净度 25 · 风险高", "纯净度 25 · 高风险", "网络体检中…", "网络未检测"]
+            case .ja: return ["清浄度 100 · 優秀", "清浄度 25 · 危険", "回線診断中…", "回線未診断"]
+            case .en: return ["Purity 100 · Good", "Purity 100 · Pure", "Purity 25 · Risk", "Checking Net…", "Net Unchecked"]
+            }
+        }()
+
+        func minWidth(for button: LaunchActionButton, candidates: [String], minIconW: CGFloat = 0) -> CGFloat {
+            let font = button.font ?? NSFont.systemFont(ofSize: 12, weight: .medium)
+            let maxTextW = candidates.reduce(CGFloat(0)) { best, label in
+                max(best, ceil((label as NSString).size(withAttributes: [.font: font]).width))
+            }
+            let iconW = max(minIconW, ceil(button.image?.size.width ?? 0))
+            // Matches LaunchActionButton.draw(_:) horizontalPad * 2 (20) + icon-title gap (5) + 1pt safety breathing
+            return maxTextW + iconW + 26
+        }
+
+        let pills: [(LaunchActionButton, CGFloat)] = [
+            (macGPSButton, minWidth(for: macGPSButton, candidates: [macGPSButton.title])),
+            (cleanlinessButton, minWidth(for: cleanlinessButton, candidates: cleanlinessCandidates + [cleanlinessButton.title], minIconW: 16)),
+            (feedbackButton, minWidth(for: feedbackButton, candidates: [feedbackButton.title])),
+            (starButton, minWidth(for: starButton, candidates: [starButton.title])),
+            (aboutButton, minWidth(for: aboutButton, candidates: [aboutButton.title])),
+        ]
+
+        let totalMinW = pills.reduce(CGFloat(0)) { $0 + $1.1 } + moreW + gap * CGFloat(pills.count)
+        let slack = max(0, (rightEdge - minLeft) - totalMinW)
+        let extraPerPill = min(6, floor(slack / CGFloat(pills.count)))
+        let widths = pills.map { $0.1 + extraPerPill }
+        let usedW = widths.reduce(0, +) + moreW + gap * CGFloat(pills.count)
+        var x = max(minLeft, rightEdge - usedW)
+
+        for (index, item) in pills.enumerated() {
+            let w = widths[index]
+            item.0.frame = NSRect(x: x, y: pillY, width: w, height: pillH)
+            x += w + gap
+        }
+        moreButton.frame = NSRect(x: x, y: pillY, width: moreW, height: pillH)
     }
 
     private func layoutHeaderActions(hasPending: Bool) {
@@ -1013,7 +1068,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let detailW: CGFloat = 362
         let measureField = NSTextField(wrappingLabelWithString: details)
         measureField.font = .systemFont(ofSize: 12.5, weight: .regular)
-        let measuredH = ceil(measureField.sizeThatFits(NSSize(width: detailW, height: 180)).height)
+        measureField.alignment = .center
+        let measuredH = ceil(measureField.sizeThatFits(NSSize(width: detailW, height: 240)).height)
         let detailH = min(140, max(54, measuredH + 4))
         let buttonY = 94 + detailH + 12
         let modalH = min(334, buttonY + 34 + 18)
@@ -1075,7 +1131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let badgeTint: NSColor
             if info.isCurrentMac {
                 badgeTint = .controlAccentColor
-            } else if info.band == .macOS273OrLater {
+            } else if info.band == .macOS273Exact {
                 badgeTint = .systemGreen
             } else {
                 badgeTint = .secondaryLabelColor
@@ -1110,10 +1166,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let btnSymbol: String
             if info.isCurrentMac {
                 btnSymbol = "checkmark.circle.fill"
-            } else if info.band == .macOS273OrLater {
-                btnSymbol = "arrow.up.circle"
+            } else if info.band == .macOS273Exact {
+                btnSymbol = "bolt.shield"
             } else {
-                btnSymbol = "clock.arrow.circlepath"
+                btnSymbol = "globe"
             }
             let btn = LaunchActionButton(info.buttonTitle, symbol: btnSymbol, primary: info.isCurrentMac) { [weak self] _ in
                 self?.handleAppleIntelligenceVersionChoice(info.band)
@@ -1132,71 +1188,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func handleAppleIntelligenceVersionChoice(_ band: AppleIntelligenceOSBand) {
         guard let state else { return }
-        let isActual273Plus = state.snapshot.isOnQwenTrackOS
+        let isExact273 = state.isExactMacOS273Band
+        let isBridgeBlocked = state.snapshot.isQwenBridgeBlockedByOS
         let osLabel = state.detectedOSDisplayLabel
         let softwareUpdateURL = "x-apple.systempreferences:com.apple.Software-Update-Settings.extension"
 
         switch band {
-        case .macOS273OrLater:
-            if isActual273Plus {
+        case .macOS273Exact:
+            if isExact273 {
                 openTile(.appleIntelligence, bypassVersionGuide: true)
                 return
             }
-            if state.snapshot.regionClass.isChinaMainland {
-                showNotice(
-                    title: L("当前本机为 \(osLabel)（低于 27.3）", ja: "本機は \(osLabel)（27.3 未満）です", en: "This Mac Runs \(osLabel) (< 27.3)"),
-                    details: L(
-                        "国行原生 Apple 智能（免关 SIP）需升级到 macOS 27.3 及以上；注：免 SIP「Siri 使用任何模型」仅限 27.3，27.3.1+ 已被系统拦截。可前往软件更新升级，或先按 27.3 以下解锁海外版。",
-                        ja: "中国版標準 Apple Intelligence（SIP 不要）は macOS 27.3 以降が必要です（SIP 不要のモデル切替は 27.3 のみ、27.3.1+ は制限）。先に更新するか、27.3 未満のまま海外版解除へ進んでください。",
-                        en: "Native China Apple Intelligence (no SIP) requires macOS 27.3+ (note: Zero-SIP Any AI bridge works on 27.3 only and is blocked on 27.3.1+). Update via Software Update or continue pre-27.3 overseas unlock."
-                    ),
-                    glyph: "arrow.up.circle.fill",
-                    tint: .systemBlue,
-                    primaryTitle: L("打开软件更新", ja: "ソフトウェア更新", en: "Software Update"),
-                    primaryAction: { [weak self] in
-                        self?.recheckOnReturn = .appleIntelligence
-                        self?.openExternalURL(softwareUpdateURL)
-                    },
-                    secondaryTitle: L("按 27.3 以下继续", ja: "27.3 未満で続行", en: "Continue (< 27.3)"),
-                    secondaryAction: { [weak self] in
-                        self?.openTile(.appleIntelligence, bypassVersionGuide: true)
-                    }
-                )
-            } else {
-                showNotice(
-                    title: L("当前本机为 \(osLabel)（低于 27.3）", ja: "本機は \(osLabel)（27.3 未満）です", en: "This Mac Runs \(osLabel) (< 27.3)"),
-                    details: L(
-                        "外版机型在当前系统即可免关 SIP 解锁海外版 Apple 智能与原生 ChatGPT，无需等待升级；也可前往系统设置更新至最新 macOS。",
-                        ja: "海外モデルはこのまま SIP 不要で Apple Intelligence と純正 ChatGPT を有効化できます（先に OS を更新することも可能です）。",
-                        en: "Overseas Macs can already unlock Global Apple Intelligence & native ChatGPT on this version without disabling SIP—or you can update macOS first."
-                    ),
-                    glyph: "arrow.up.circle.fill",
-                    tint: .systemBlue,
-                    primaryTitle: L("按当前版本继续", ja: "このまま続行", en: "Continue Now"),
-                    primaryAction: { [weak self] in
-                        self?.openTile(.appleIntelligence, bypassVersionGuide: true)
-                    },
-                    secondaryTitle: L("打开软件更新", ja: "ソフトウェア更新", en: "Software Update"),
-                    secondaryAction: { [weak self] in
-                        self?.recheckOnReturn = .appleIntelligence
-                        self?.openExternalURL(softwareUpdateURL)
-                    }
-                )
-            }
-
-        case .beforeMacOS273:
-            if !isActual273Plus {
-                openTile(.appleIntelligence, bypassVersionGuide: true)
-                return
-            }
-            if state.snapshot.isChinaAITrackBlockingChatGPT {
-                if state.snapshot.isQwenBridgeBlockedByOS {
+            if isBridgeBlocked {
+                if state.snapshot.regionClass.isChinaMainland {
                     showNotice(
-                        title: L("本机已是 \(osLabel)（27.3.1+）", ja: "本機は \(osLabel)（27.3.1+）です", en: "This Mac Runs \(osLabel) (27.3.1+)"),
+                        title: L("本机已是 \(osLabel)（非 27.3）", ja: "本機は \(osLabel)（27.3 以外）です", en: "This Mac Runs \(osLabel) (Non-27.3)"),
                         details: L(
-                            "当前处于 \(osLabel) 国行千问轨（原生自带 Apple 智能，免 SIP 千问桥接已被系统拦截）；如需解锁海外完整版与原生 ChatGPT（需恢复模式），点右侧直接继续即可。",
-                            ja: "現在は \(osLabel) 中国 Qwen 枠です（標準 Apple Intelligence 対応・SIP 不要ブリッジは OS 制限）。海外フル版＋純正 ChatGPT（要リカバリ）は右からそのまま続行できます。",
-                            en: "This Mac is on the \(osLabel) China Qwen track (native Apple Intelligence included; Zero-SIP bridge is blocked by the OS). Continue on the right for full overseas unlock & native ChatGPT (Recovery Mode)."
+                            "苹果自 macOS 27.3.1 起拦截本地 CA，免 SIP「Siri 使用任何模型」仅限 27.3（单纯关 SIP 亦无效，且不建议降级）。\n\n27.3.1+ 国行解锁海外 Apple 智能 + 原生 ChatGPT，请直接走内置半关 SIP（--without kext）方案。",
+                            ja: "macOS 27.3.1 以降はシステムが独自 CA を拒否するため、SIP 不要ブリッジは 27.3 限定です（SIP 無効化のみでも不可・ダウングレード非推奨）。\n\n27.3.1+ 中国本土版は内蔵の半 SIP（--without kext）海外解除へ進んでください。",
+                            en: "macOS 27.3.1+ enforces System Root TLS, so Zero-SIP Any AI only works on 27.3 (disabling SIP alone won't fix it, and downgrading is unsafe).\n\nUse the built-in half-SIP (--without kext) overseas unlock for Global Apple Intelligence & native ChatGPT."
                         ),
                         glyph: "info.circle.fill",
                         tint: .controlAccentColor,
@@ -1211,27 +1221,114 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     )
                 } else {
                     showNotice(
-                        title: L("本机已是 \(osLabel)（27.3+）", ja: "本機は \(osLabel)（27.3 以降）です", en: "This Mac Runs \(osLabel) (27.3+)"),
+                        title: L("本机已是 \(osLabel)（海外轨）", ja: "本機は \(osLabel)（海外枠）です", en: "This Mac Runs \(osLabel) (Global)"),
                         details: L(
-                            "当前处于 macOS 27.3 国行千问轨，支持免关 SIP「Siri 使用任何模型」；如果你确定要走与 27.3 以下相同的海外版解锁（含原生 ChatGPT，需恢复模式），点左侧继续。",
-                            ja: "現在は macOS 27.3 中国 Qwen 枠のため SIP 不要「Siri で任意モデル」が使えます。27.3 未満と同じ海外フル解除（純正 ChatGPT・要リカバリ）を選ぶ場合は左から続行できます。",
-                            en: "This Mac is on the macOS 27.3 China Qwen track with Zero-SIP \"Any AI for Siri\". If you specifically want the pre-27.3 style full overseas unlock (native ChatGPT via Recovery Mode), continue on the left."
+                            "当前处于 \(osLabel) 海外轨，无需 27.3 千问桥接或关 SIP，直接继续补齐剩余步骤即可启用海外版 Apple 智能与原生 ChatGPT。",
+                            ja: "\(osLabel) の海外枠のため、27.3 ブリッジや SIP 変更は不要です。このまま海外版 Apple Intelligence と純正 ChatGPT を設定できます。",
+                            en: "This Mac is on the \(osLabel) overseas track—no 27.3 bridge or SIP changes needed. Continue directly to finish setting up Global Apple Intelligence & native ChatGPT."
                         ),
                         glyph: "info.circle.fill",
                         tint: .controlAccentColor,
-                        primaryTitle: L("按 27.3+ 继续", ja: "27.3 以降で続行", en: "Continue (27.3+)"),
+                        primaryTitle: L("继续解锁", ja: "このまま続行", en: "Continue"),
                         primaryAction: { [weak self] in
-                            self?.openTile(.appleIntelligence, bypassVersionGuide: true)
-                        },
-                        secondaryTitle: L("仍走海外版解锁", ja: "海外フル解除へ", en: "Overseas Unlock"),
-                        secondaryAction: { [weak self] in
                             self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                        },
+                        secondaryTitle: L("返回版本对比", ja: "比較へ戻る", en: "Back to Compare"),
+                        secondaryAction: { [weak self] in
+                            self?.showAppleIntelligenceVersionModal()
                         }
                     )
                 }
+                return
+            }
+            if state.canDownloadMacOS273Installer {
+                showNotice(
+                    title: L("升级至 macOS 27.3（26C62）", ja: "macOS 27.3（26C62）へ更新", en: "Upgrade to macOS 27.3 (26C62)"),
+                    details: L(
+                        "本机为 \(osLabel)。系统设置更新会直接升至 27.3.1+（桥接已失效），点下方可通过苹果官方命令精准下载 27.3（约 18 GB，下完自动弹出安装器）。\n\n升级后请关闭「自动安装 macOS 更新」，或直接按非 27.3 走半关 SIP 解锁。",
+                        ja: "本機は \(osLabel) です。通常更新は 27.3.1+ になります（ブリッジ不可）。下から Apple 公式コマンドで 27.3 のみ取得できます（約 18 GB・完了後に自動起動）。\n\n更新後は自動インストールをオフにするか、このまま半 SIP 解除へ進めます。",
+                        en: "This Mac runs \(osLabel). Software Update jumps to 27.3.1+ (blocking the bridge). Click below to download exact macOS 27.3 via Apple's command (~18 GB, auto-launches).\n\nTurn off automatic OS installs after upgrading, or continue with half-SIP unlock now."
+                    ),
+                    glyph: "arrow.down.circle.fill",
+                    tint: .systemBlue,
+                    primaryTitle: L("终端下载 27.3", ja: "27.3 を端末取得", en: "Download 27.3"),
+                    primaryAction: { [weak self] in
+                        self?.launchMacOS273Downloader()
+                    },
+                    secondaryTitle: L("按非 27.3 继续", ja: "27.3 以外で続行", en: "Continue Now"),
+                    secondaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                    }
+                )
+            } else if state.snapshot.regionClass.isChinaMainland {
+                showNotice(
+                    title: L("当前本机为 \(osLabel)（非 27.3）", ja: "本機は \(osLabel)（27.3 以外）です", en: "This Mac Runs \(osLabel) (Non-27.3)"),
+                    details: L(
+                        "免 SIP「Siri 使用任何模型」仅限 macOS 27.3（26C62）；目前软件更新会直接升至 27.3.1+（可免关 SIP 用国行原生千问，但桥接已失效）。\n\n如需海外版 + 原生 ChatGPT，直接按非 27.3 走半关 SIP 解锁即可。",
+                        ja: "SIP 不要のモデル切替は macOS 27.3（26C62）限定です。現在のソフトウェア更新では 27.3.1+ になります（中国版標準 Qwen は SIP 不要ですがブリッジ不可）。\n\n海外版＋純正 ChatGPT はこのまま半 SIP 解除へ進んでください。",
+                        en: "Zero-SIP Any AI only works on macOS 27.3 (26C62); Software Update now installs 27.3.1+ (native China Qwen without SIP, but bridge is blocked).\n\nFor Global Apple Intelligence & native ChatGPT, continue with half-SIP unlock now."
+                    ),
+                    glyph: "info.circle.fill",
+                    tint: .systemBlue,
+                    primaryTitle: L("按非 27.3 继续", ja: "27.3 以外で続行", en: "Continue Now"),
+                    primaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                    },
+                    secondaryTitle: L("打开软件更新", ja: "ソフトウェア更新", en: "Software Update"),
+                    secondaryAction: { [weak self] in
+                        self?.recheckOnReturn = .appleIntelligence
+                        self?.openExternalURL(softwareUpdateURL)
+                    }
+                )
             } else {
                 showNotice(
-                    title: L("本机已是 \(osLabel)（27.3+）", ja: "本機は \(osLabel)（27.3 以降）です", en: "This Mac Runs \(osLabel) (27.3+)"),
+                    title: L("当前本机为 \(osLabel)（非 27.3）", ja: "本機は \(osLabel)（27.3 以外）です", en: "This Mac Runs \(osLabel) (Non-27.3)"),
+                    details: L(
+                        "外版机型在当前系统即可免关 SIP 解锁海外版 Apple 智能与原生 ChatGPT，无需 27.3 桥接；也可前往系统设置更新至最新 macOS。",
+                        ja: "海外モデルはこのまま SIP 不要で Apple Intelligence と純正 ChatGPT を有効化できます（先に OS を更新することも可能です）。",
+                        en: "Overseas Macs can already unlock Global Apple Intelligence & native ChatGPT on this version without disabling SIP—or you can update macOS first."
+                    ),
+                    glyph: "arrow.up.circle.fill",
+                    tint: .systemBlue,
+                    primaryTitle: L("按当前版本继续", ja: "このまま続行", en: "Continue Now"),
+                    primaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                    },
+                    secondaryTitle: L("打开软件更新", ja: "ソフトウェア更新", en: "Software Update"),
+                    secondaryAction: { [weak self] in
+                        self?.recheckOnReturn = .appleIntelligence
+                        self?.openExternalURL(softwareUpdateURL)
+                    }
+                )
+            }
+
+        case .otherVersions:
+            if !isExact273 {
+                openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                return
+            }
+            if state.snapshot.isChinaAITrackBlockingChatGPT {
+                showNotice(
+                    title: L("本机已是 \(osLabel)", ja: "本機は \(osLabel) です", en: "This Mac Runs \(osLabel)"),
+                    details: L(
+                        "当前处于 macOS 27.3 国行千问轨，支持免关 SIP「Siri 使用任何模型」；如果你确定要改走与非 27.3 相同的半关 SIP 海外版解锁（含原生 ChatGPT），点右侧即可继续。",
+                        ja: "現在は macOS 27.3 中国 Qwen 枠のため SIP 不要「Siri で任意モデル」が使えます。27.3 以外と同じ半 SIP 海外フル解除（純正 ChatGPT）を選ぶ場合は右から続行できます。",
+                        en: "This Mac is on the macOS 27.3 China Qwen track with Zero-SIP \"Any AI for Siri\". If you specifically want the half-SIP full overseas unlock (native ChatGPT) used by non-27.3 Macs, continue on the right."
+                    ),
+                    glyph: "info.circle.fill",
+                    tint: .controlAccentColor,
+                    primaryTitle: L("按 27.3 继续", ja: "27.3 で続行", en: "Continue (27.3)"),
+                    primaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true)
+                    },
+                    secondaryTitle: L("仍走海外版解锁", ja: "海外フル解除へ", en: "Overseas Unlock"),
+                    secondaryAction: { [weak self] in
+                        self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                    }
+                )
+            } else {
+                showNotice(
+                    title: L("本机已是 \(osLabel)", ja: "本機は \(osLabel) です", en: "This Mac Runs \(osLabel)"),
                     details: L(
                         "检测到当前处于 \(osLabel) 海外轨，无需关 SIP 或千问桥接，直接按海外版流程补齐剩余步骤即可启用 Apple 智能与原生 ChatGPT。",
                         ja: "\(osLabel) の海外枠のため、SIP 変更や Qwen ブリッジ不要でそのまま Apple Intelligence と純正 ChatGPT を設定できます。",
@@ -1370,24 +1467,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .bridgeRunning, .bridgeNeedsUpgrade, .bridgeNeedsQwen, .bridgeStopped, .bridgeReady:
             showQwenBridgeModal()
         case .bridgeOSOnly:
-            showNotice(
-                title: L("Siri 使用任何模型 · macOS 27.3+ 专有", ja: "Siri で任意モデル · macOS 27.3+ 専用", en: "Siri Any Model · macOS 27.3+ Only"),
-                details: L(
-                    "「Siri 使用任何模型」利用 macOS 27.3+ 国行千问入口实现免关 SIP 替换为 GPT / Claude / Gemini / DeepSeek 等大模型，仅适用于 Apple Silicon 且运行 macOS 27.3+ 的 Mac；当前系统切外区后直接使用原生 ChatGPT 扩展即可。",
-                    ja: "「Siri で任意モデル」は macOS 27.3+ の中国 Qwen 枠から SIP 不要で GPT / Claude / Gemini / DeepSeek 等へ接続する機能です（Apple シリコン・macOS 27.3+ 専用）。現在の環境では海外切替後に純正 ChatGPT 拡張をそのまま利用できます。",
-                    en: "\"Siri Any Model\" bridges macOS 27.3+'s China Qwen extension to GPT, Claude, Gemini, DeepSeek, or any model without disabling SIP (Apple silicon, macOS 27.3+ only). On this system, switch region and use the native ChatGPT extension directly."
-                ),
-                glyph: "bolt.shield",
-                tint: .secondaryLabelColor
-            )
+            if state.canDownloadMacOS273Installer {
+                let osLabel = state.detectedOSDisplayLabel
+                let canUseOverseasNow = state.snapshot.supportsAppleIntelligenceOS
+                showNotice(
+                    title: L("Siri 使用任何模型 · macOS 27.3 专有", ja: "Siri で任意モデル · macOS 27.3 専用", en: "Siri Any Model · macOS 27.3 Only"),
+                    details: L(
+                        "本机为 \(osLabel)。免 SIP 替换 GPT / Claude / Gemini / DeepSeek 仅限 macOS 27.3（26C62），直接点系统更新会跳到 27.3.1+（桥接已失效）。\n\n点下方可通过终端官方命令精准下载 27.3（约 18 GB，下完自动弹出安装器），升级后记得关闭自动安装系统更新。",
+                        ja: "本機は \(osLabel) です。SIP 不要の任意モデル切替は macOS 27.3（26C62）限定で、通常更新は 27.3.1+ になります（ブリッジ不可）。\n\n下から端末の公式コマンドで 27.3 のみ取得できます（約 18 GB・自動起動）。更新後は自動インストールをオフにしてください。",
+                        en: "This Mac runs \(osLabel). Zero-SIP Any AI works only on macOS 27.3 (26C62), while Software Update jumps to 27.3.1+ (blocking the bridge).\n\nClick below to fetch exact 27.3 in Terminal (~18 GB, auto-launches), and turn off automatic OS installs afterward."
+                    ),
+                    glyph: "arrow.down.circle.fill",
+                    tint: .systemBlue,
+                    primaryTitle: L("终端下载 27.3", ja: "27.3 を端末取得", en: "Download 27.3"),
+                    primaryAction: { [weak self] in self?.launchMacOS273Downloader() },
+                    secondaryTitle: canUseOverseasNow
+                        ? L("改走海外解锁", ja: "海外解除へ", en: "Overseas Unlock")
+                        : L("关闭", ja: "閉じる", en: "Close"),
+                    secondaryAction: { [weak self] in
+                        if canUseOverseasNow {
+                            self?.openTile(.appleIntelligence, bypassVersionGuide: true, bypassRouteGuide: true)
+                        } else {
+                            self?.dismissOverlay()
+                        }
+                    }
+                )
+            } else {
+                showNotice(
+                    title: L("Siri 使用任何模型 · macOS 27.3 专有", ja: "Siri で任意モデル · macOS 27.3 専用", en: "Siri Any Model · macOS 27.3 Only"),
+                    details: L(
+                        "「Siri 使用任何模型」利用 macOS 27.3（26C62）国行千问入口实现免关 SIP 替换为 GPT / Claude / Gemini / DeepSeek 等大模型（27.3.1+ 已被系统拦截）；当前系统或 27.3.1+ 国行请改走海外版 + 原生 ChatGPT 扩展。",
+                        ja: "「Siri で任意モデル」は macOS 27.3（26C62）の中国 Qwen 枠から SIP 不要で任意モデルへ接続する機能です（27.3.1+ は OS 制限）。現在の環境や 27.3.1+ では海外切替で純正 ChatGPT 拡張をご利用ください。",
+                        en: "\"Siri Any Model\" bridges macOS 27.3 (26C62)'s China Qwen extension to GPT, Claude, Gemini, DeepSeek, or any model without disabling SIP (blocked on 27.3.1+). On this system or 27.3.1+, switch to the overseas track for native ChatGPT."
+                    ),
+                    glyph: "bolt.shield",
+                    tint: .secondaryLabelColor
+                )
+            }
         case .bridgeOSBlocked(let installed):
             if installed {
                 showNotice(
                     title: L("千问桥接在 macOS 27.3.1+ 已失效", ja: "macOS 27.3.1+ でブリッジ無効", en: "Bridge Blocked on macOS 27.3.1+"),
                     details: L(
-                        "macOS 27.3.1 起系统（Anvil）拒绝非内置根证书，已安装的千问桥接会令登录与 Siri 问答均报错。\n\n请点下方进入管理页选择「停用并彻底清理」恢复原生千问，或改走海外区码解锁。",
-                        ja: "macOS 27.3.1 以降はシステム（Anvil）が独自 CA を拒否するため、導入済みブリッジはログイン・Siri 応答とも失敗します。\n\n管理画面で「停止・完全削除」して公式 Qwen へ戻すか、海外解除をご利用ください。",
-                        en: "macOS 27.3.1+ (Anvil) rejects local CAs, causing both sign-in and Siri queries to fail while the bridge is installed.\n\nOpen Bridge Settings to click \"Stop & Remove\" and restore native Qwen, or switch to overseas unlock."
+                        "macOS 27.3.1 起系统（Anvil）拒绝非内置根证书，已安装的千问桥接会令登录与 Siri 问答均报错（单纯关闭 SIP 也无法恢复）。\n\n请先点下方「停用并彻底清理」恢复原生千问；27.3.1+ 国行改用海外 AI 请走半关 SIP（--without kext）区码解锁。",
+                        ja: "macOS 27.3.1 以降はシステム（Anvil）が独自 CA を拒否するため、導入済みブリッジはログイン・Siri 応答とも失敗します（SIP 無効化のみでも復旧不可）。\n\n管理画面で「停止・完全削除」して公式 Qwen へ戻し、海外 AI は半 SIP（--without kext）解除をご利用ください。",
+                        en: "macOS 27.3.1+ (Anvil) rejects local CAs, causing both sign-in and Siri queries to fail (disabling SIP alone won't fix it).\n\nOpen Bridge Settings to click \"Stop & Remove\" and restore native Qwen, or use the half-SIP (--without kext) overseas unlock."
                     ),
                     glyph: "exclamationmark.triangle.fill",
                     tint: .systemOrange,
@@ -1400,9 +1524,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 showNotice(
                     title: L("Siri 使用任何模型 · macOS 27.3.1+ 受限", ja: "Siri で任意モデル · 27.3.1+ 制限", en: "Any AI for Siri · Blocked on 27.3.1+"),
                     details: L(
-                        "macOS 27.3.1 起系统（Anvil）强制校验系统内置根证书，免关 SIP 本地 CA 桥接在登录与 Siri 问答阶段均被拦截（仅限 macOS 27.3）。\n\n国行 Mac 改用海外 AI 请走「Apple 智能」内置区码解锁。",
-                        ja: "macOS 27.3.1 以降はシステム（Anvil）が内蔵ルート証明書を強制するため、SIP 不要ローカル CA ブリッジはログイン・Siri 応答とも拒否されます（27.3 のみ）。\n\n海外 AI は「Apple Intelligence」の地域コード解除をご利用ください。",
-                        en: "Starting in macOS 27.3.1, Apple's Anvil enforces System Root TLS, blocking local-CA Qwen Bridge for both sign-in and Siri queries (macOS 27.3 only).\n\nUse the Apple Intelligence tile's RegionSpoof route for overseas AI."
+                        "macOS 27.3.1 起系统（Anvil）强制校验系统内置根证书，免关 SIP 本地 CA 桥接在登录与问答阶段均已失效（仅限 27.3，单纯关闭 SIP 也无法恢复）。\n\n27.3.1+ 国行解决方案：点下方改走内置「半关 SIP（--without kext）」区码解锁，照常启用海外版 Apple 智能 + 原生 ChatGPT。",
+                        ja: "macOS 27.3.1 以降はシステム（Anvil）が内蔵ルート証明書を強制するため、SIP 不要ローカル CA ブリッジは無効です（27.3 限定・SIP 無効化のみでも復旧不可）。\n\n27.3.1+ 中国本土版の代替案：下の「半 SIP（--without kext）」地域コード解除で海外版 Apple Intelligence＋純正 ChatGPT を利用できます。",
+                        en: "Starting in macOS 27.3.1, Apple's Anvil enforces System Root TLS, blocking local-CA Qwen Bridge for sign-in and Siri (27.3 only; disabling SIP alone won't fix it).\n\n27.3.1+ CH/A solution: click below for the built-in half-SIP (--without kext) RegionSpoof route to enable Global Apple Intelligence & native ChatGPT."
                     ),
                     glyph: "exclamationmark.shield",
                     tint: .secondaryLabelColor,
@@ -1809,7 +1933,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func showRecoveryModeGuideModal(for scenario: ScenarioID) {
         let offerBridgeEscape = (state?.snapshot.isEligibleForQwenBridgeUI == true && state?.snapshot.qwenBridge.installed != true)
         let body = presentPopover(width: 486, height: offerBridgeEscape ? 344 : 304)
-        body.addText(L("国行解锁前 · 恢复模式 3 步（仅需做 1 次）", ja: "中国本土版解除前 · リカバリモード 3 ステップ（初回のみ）", en: "Before CH/A Unlock · Recovery Mode (3 Steps)"), 34, 16, 418, 24, size: 15.5, weight: .semibold)
+        body.addText(L("国行半关 SIP · 恢复模式 3 步（仅需做 1 次）", ja: "中国本土版・半 SIP リカバリ 3 ステップ（初回のみ）", en: "CH/A Half-SIP · Recovery Mode (3 Steps)"), 34, 16, 418, 24, size: 15.5, weight: .semibold)
         let steps = L(
             """
             1. 关机后长按电源键进入「选项」→ 顶部菜单栏「实用工具 → 启动安全性实用工具」→ 选「降低安全性」，勾选「允许用户管理来自被认可开发者的内核扩展」。
@@ -1833,9 +1957,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         body.addText(steps, 22, 46, 442, 142, size: 12, alignment: .left)
         body.addText(
             L(
-                "提示：放行第三方扩展后本机将无法运行 iPhone/iPad 版 App，随时可在「安全回退」一键卸载还原。",
-                ja: "注意：カーネル拡張を許可すると Mac 上で iPhone/iPad アプリは起動できなくなります。「安全な復元」からいつでもアンインストール可能です。",
-                en: "Note: Allowing third-party kexts disables iPhone/iPad apps on this Mac. You can uninstall anytime via Safe Restore."
+                "提示：仅放开第三方扩展（不关全套 SIP，支持 15.1–27.3.1+ 国行）；启用期间暂不可开 iOS App，随时可在「安全回退」卸载。",
+                ja: "注意：サードパーティ拡張のみ許可（SIP 全無効化なし・27.3.1+ 対応）。有効中は iOS アプリ不可・いつでも復元可。",
+                en: "Note: Narrow kext exception (not full SIP off; works on 27.3.1+). Pauses iOS apps on Mac; revert anytime via Restore."
             ),
             22, 190, 442, 32, size: 11.5, secondary: true, alignment: .left
         )
@@ -2244,7 +2368,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             notes.append(L("已安装免关 SIP 千问桥接（含 3 域名限定 CA 与 hosts，可随时一键彻底清理）", ja: "SIP 不要 Qwen ブリッジ導入済み（3 ドメイン限定 CA＋hosts、ワンクリックで完全削除可能）", en: "No-SIP Qwen Bridge installed (3-domain CA + hosts; one-click removable)"))
         }
         if hasKext {
-            notes.append(L("已安装国行区码扩展（每次系统大版本/Beta 升级后可能需重刷资格；完全还原请先卸载并在恢复模式切回完整安全性）", ja: "地域コード拡張が導入済みです（大型 OS／Beta 更新後に資格再更新が必要な場合があります。完全復元はアンインストール後にリカバリで完全セキュリティへ戻してください）", en: "RegionSpoof kext installed (major/beta macOS updates may need re-refresh; uninstall and restore Full Security in Recovery to fully revert)"))
+            if snap.regionSpoofAuxKCResidual {
+                notes.append(L("区码扩展文件已删但仍残留在系统内核缓存（AuxKC），请重建缓存或在恢复模式切回完整安全性", ja: "RegionSpoof 本体は削除済みですが AuxKC に残留しています。再構築するかリカバリで完全セキュリティへ戻してください", en: "RegionSpoof files were removed, but it remains cached in AuxKC — rebuild AuxKC or restore Full Security in Recovery"))
+            } else {
+                notes.append(L("已安装国行区码扩展（每次系统大版本/Beta 升级后可能需重刷资格；完全还原请先卸载并在恢复模式切回完整安全性）", ja: "地域コード拡張が導入済みです（大型 OS／Beta 更新後に資格再更新が必要な場合があります。完全復元はアンインストール後にリカバリで完全セキュリティへ戻してください）", en: "RegionSpoof kext installed (major/beta macOS updates may need re-refresh; uninstall and restore Full Security in Recovery to fully revert)"))
+            }
         }
         if hasCDNSpeedup {
             notes.append(L("检测到 /etc/hosts 存在旧版 Apple CDN 临时加速（升级系统或带出门前务必先一键还原）", ja: "/etc/hosts に旧 Apple CDN 一時高速化が残っています（OS 更新や外出前に復元してください）", en: "Legacy Apple CDN hosts speedup detected (restore before macOS updates or switching networks)"))
@@ -2316,13 +2444,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if hasKext {
             y += 42
-            body.place(
-                LaunchActionButton(L("一键卸载国行区码解锁（RegionSpoof）", ja: "RegionSpoof をアンインストール", en: "Uninstall RegionSpoof"), symbol: "bolt.slash") { [weak self] _ in
-                    self?.confirmAndRunRegionSpoof(.uninstall, for: nil)
-                },
-                81, y, 270, 34
-            )
+            if snap.regionSpoofAuxKCResidual {
+                body.place(
+                    LaunchActionButton(L("清理区码缓存残留（AuxKC）", ja: "AuxKC 残留をクリーンアップ", en: "Clean Up RegionSpoof AuxKC"), symbol: "wrench.and.screwdriver") { [weak self] _ in
+                        self?.showAuxKCCleanupModal(snap)
+                    },
+                    81, y, 270, 34
+                )
+            } else {
+                body.place(
+                    LaunchActionButton(L("一键卸载国行区码解锁（RegionSpoof）", ja: "RegionSpoof をアンインストール", en: "Uninstall RegionSpoof"), symbol: "bolt.slash") { [weak self] _ in
+                        self?.confirmAndRunRegionSpoof(.uninstall, for: nil)
+                    },
+                    81, y, 270, 34
+                )
+            }
         }
+    }
+
+    private func showAuxKCCleanupModal(_ snap: SystemEnvironmentSnapshot) {
+        let cmd = RegionSpoofParser.auxKCRebuildShellCommand
+        showNotice(
+            title: L("清理 RegionSpoof 内核缓存（AuxKC）", ja: "RegionSpoof の AuxKC 残留を解除", en: "Clear RegionSpoof AuxKC Cache"),
+            details: L(
+                "已删除 /Library/Extensions/RegionSpoof.kext，但 Apple Silicon 的内核缓存（AuxKC）仍在开机时加载它。\n\n① 桌面清理：复制下方命令在终端运行并授权后重启；\n② 彻底恢复：进恢复模式「启动安全性实用工具」切回「完整安全性」并执行 csrutil enable。",
+                ja: "/Library/Extensions/RegionSpoof.kext は削除済みですが、Apple Silicon の AuxKC に旧拡張が残留しています。\n\n① ターミナルで下のコマンドを実行・承認して再起動；\n② 完全復元：リカバリで「完全なセキュリティ」へ戻し csrutil enable。",
+                en: "/Library/Extensions/RegionSpoof.kext is already deleted, but Apple Silicon's AuxKC still loads it at boot.\n\n1) Terminal: run the copied command, authorize, and reboot.\n2) Full restore: switch to Full Security in Recovery Mode and run csrutil enable."
+            ),
+            glyph: "wrench.and.screwdriver.fill",
+            tint: .systemOrange,
+            primaryTitle: L("复制终端清理命令", ja: "再構築コマンドをコピー", en: "Copy Rebuild Cmd"),
+            primaryAction: { [weak self] in
+                guard let self else { return }
+                _ = self.copyToPasteboard(cmd)
+                FloatingPasteHUD.shared.show(
+                    message: L("已复制：\(cmd)", ja: "コピーしました：\(cmd)", en: "Copied: \(cmd)"),
+                    symbol: "terminal.fill",
+                    tint: .systemGreen
+                )
+            },
+            secondaryTitle: L("返回", ja: "戻る", en: "Back"),
+            secondaryAction: { [weak self] in
+                self?.showRecoveryCard(snap)
+            }
+        )
     }
 
     // MARK: - Built-In Zero-SIP Qwen Bridge Modal & Actions
@@ -4321,99 +4486,123 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard !busyOperation && !updater.isBusyInstalling else { NSSound.beep(); return }
         let modalW: CGFloat = 616
         let modalH: CGFloat = 372
+        let padX: CGFloat = 22
+        let contentW: CGFloat = modalW - padX * 2
         let body = presentPopover(width: modalW, height: modalH)
 
-        // Top App Identity Strip
-        let appIconView = NSImageView()
-        let appImg: NSImage? = {
-            if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-               let loaded = NSImage(contentsOf: iconURL) {
-                return loaded
-            }
-            let cwdIcon = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("AppIcon.icns")
-            if let loaded = NSImage(contentsOf: cwdIcon) {
-                return loaded
-            }
-            if let appIcon = NSApp.applicationIconImage, appIcon.isValid {
-                return appIcon
-            }
-            return NSImage(systemSymbolName: "globe.asia.australia.fill", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 30, weight: .medium))
-        }()
-        appIconView.image = appImg
-        appIconView.imageScaling = .scaleProportionallyUpOrDown
-        body.place(appIconView, 20, 11, 36, 36)
+        // Subtle top-left pink ambient glow matching Touyin official website's About Author card
+        let ambientGlow = AboutAmbientGlowView(frame: NSRect(x: 0, y: 0, width: modalW, height: modalH))
+        body.addSubview(ambientGlow, positioned: .below, relativeTo: body.subviews.first)
 
-        let appName = L("Mac解锁助手", ja: "MacOverseas", en: "MacOverseas")
-        let titleField = body.addText(appName, 64, 10, 180, 21, size: 16.5, weight: .bold, alignment: .left)
-        let titleW = ceil((appName as NSString).size(withAttributes: [.font: titleField.font!]).width)
-        titleField.frame = NSRect(x: 64, y: 10, width: titleW + 4, height: 21)
-
-        let verText = "v\(updater.currentVersion)"
-        let verPill = GlassBadgePill(text: verText, tint: .controlAccentColor, fontSize: 10)
-        let verW = max(48, ceil(verPill.fittingSize.width) + 4)
-        body.place(verPill, 64 + titleW + 9, 11, verW, 19)
-
-        body.addText(
-            L(
-                "原生 macOS 跨区 Apple 生态体检与解锁启动台 · GPL-3.0 免费开源",
-                ja: "macOS ネイティブ海外機能診断＆解除ランチャー · GPL-3.0 無料公開",
-                en: "Native macOS Apple Ecosystem Unlock Launchpad · GPL-3.0 Open Source"
-            ),
-            64, 32, modalW - 106, 16,
-            size: 11, secondary: true, alignment: .left
-        )
-
-        // Left Card: Compact Horizontal Dual Avatars (小宇 & 橘皮阿一) + 4-Column Social Dock + Prominent Official Website Hero Card
-        let leftW: CGFloat = 292
-        let cardH: CGFloat = 205
-        let authorCard = FeedbackCardView(cornerRadius: 14, tone: .neutral)
-        body.place(authorCard, 20, 54, leftW, cardH)
-
-        let avatarSide: CGFloat = 36
+        // 1) Top Author Identity Block (Touyin website `.author-top`: single Xiaoyu avatar + Bilibili UP badge + UID + bio + topics)
+        let avatarSide: CGFloat = 66
         let xiaoyuAvatarBtn = AboutAvatarButton(
             image: FeedbackAssetLoader.bundledImage(named: "author-avatar", ext: "jpg"),
             accessibilityLabel: L("小宇主页", ja: "小宇プロフィール", en: "Xiaoyu Profile"),
-            toolTip: L("小宇 · 宇数工作室（点击打开 B 站主页）", ja: "小宇 · Yushu Studio（Bilibili を開く）", en: "Xiaoyu · Yushu Studio (Open Bilibili)")
+            toolTip: L("小宇 · B 站 UP 主 / 独立开发者（点击打开 B 站主页）", ja: "小宇 · Bilibili クリエイター（Bilibili を開く）", en: "Xiaoyu · Bilibili Creator (Open Bilibili)")
         ) { [weak self] in
             self?.openExternalURL(LocalSystemInspector.authorBilibiliURL)
         }
-        authorCard.place(xiaoyuAvatarBtn, 10, 11, avatarSide, avatarSide)
+        body.place(xiaoyuAvatarBtn, padX, 24, avatarSide, avatarSide)
 
-        let chuupiAvatarBtn = AboutAvatarButton(
-            image: FeedbackAssetLoader.bundledImage(named: "chuupi-avatar", ext: "png"),
-            accessibilityLabel: L("橘皮阿一 X 主页", ja: "Chuupiayi X (@sanvalleys)", en: "Chuupiayi X (@sanvalleys)"),
-            toolTip: L("橘皮阿一 · Mac解锁助手维护者（点击打开 X @sanvalleys）", ja: "Chuupiayi · MacOverseas メンテナ（X @sanvalleys を開く）", en: "Chuupiayi · MacOverseas Maintainer (Open X @sanvalleys)")
-        ) { [weak self] in
-            self?.openExternalURL(LocalSystemInspector.chuupiXProfileURL)
+        let idX: CGFloat = padX + avatarSide + 16
+        let topRightSafeW: CGFloat = (modalW - 52) - idX
+        let fullIdentityW: CGFloat = (modalW - padX) - idX
+
+        let appName = L("Mac解锁助手", ja: "MacOverseas", en: "MacOverseas")
+        let kickerText = L(
+            "关于作者  ·  \(appName) v\(updater.currentVersion)",
+            ja: "作者について  ·  \(appName) v\(updater.currentVersion)",
+            en: "About the Author  ·  \(appName) v\(updater.currentVersion)"
+        )
+        body.addText(
+            kickerText,
+            idX, 15, topRightSafeW, 15,
+            size: 10.8, weight: .semibold, secondary: true, alignment: .left
+        )
+
+        let authorName = L("小宇", ja: "小宇", en: "Xiaoyu")
+        let nameField = body.addText(
+            authorName,
+            idX, 32, 160, 25,
+            size: 19, weight: .bold, alignment: .left
+        )
+        let nameW = ceil((authorName as NSString).size(withAttributes: [.font: nameField.font!]).width)
+        nameField.frame = NSRect(x: idX, y: 32, width: nameW + 4, height: 25)
+
+        let biliBadge = AboutBiliBadgeView(
+            text: L("B 站 UP 主", ja: "Bilibili UP主", en: "Bilibili Creator")
+        )
+        let biliSize = biliBadge.fittingSize
+        body.place(biliBadge, idX + nameW + 10, 35, biliSize.width, biliSize.height)
+
+        let roleText = L("独立开发者", ja: "個人開発者", en: "Indie Developer")
+        let metaAttr = NSMutableAttributedString(
+            string: roleText,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
+                .foregroundColor: NSColor.secondaryLabelColor,
+            ]
+        )
+        metaAttr.append(NSAttributedString(
+            string: "  ·  ",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11.5, weight: .regular),
+                .foregroundColor: NSColor.tertiaryLabelColor,
+            ]
+        ))
+        metaAttr.append(NSAttributedString(
+            string: "UID: 82363089",
+            attributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular),
+                .foregroundColor: NSColor.tertiaryLabelColor,
+            ]
+        ))
+        let metaField = NSTextField(labelWithAttributedString: metaAttr)
+        metaField.alignment = .left
+        body.place(metaField, idX, 59, fullIdentityW, 15)
+
+        let bioText = L(
+            "一名喜欢捣鼓 AI、黑科技的 UP 主。在做内容也在做产品，希望能对你有帮助。",
+            ja: "AI やテックを探求するクリエイター。動画発信と製品開発を届けています。",
+            en: "Creator & indie dev exploring AI & tech. Making videos and tools that help."
+        )
+        let bioField = body.addText(
+            bioText,
+            idX, 78, fullIdentityW, 18,
+            size: 12, weight: .regular, alignment: .left
+        )
+        bioField.textColor = NSColor(name: nil) { appearance in
+            let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            return dark ? NSColor.white.withAlphaComponent(0.88) : NSColor.black.withAlphaComponent(0.82)
         }
-        authorCard.place(chuupiAvatarBtn, 39, 11, avatarSide, avatarSide)
+        let bioNeededH = max(17, ceil(bioField.sizeThatFits(NSSize(width: fullIdentityW, height: 40)).height))
+        bioField.frame = NSRect(x: idX, y: 78, width: fullIdentityW, height: min(34, bioNeededH))
 
-        authorCard.addText(
-            L("小宇 & 橘皮阿一 · 宇数工作室", ja: "小宇 & Chuupiayi · Yushu", en: "Xiaoyu & Chuupiayi · Yushu"),
-            83, 8, leftW - 93, 17,
-            size: 12, weight: .bold, alignment: .left
-        )
-        authorCard.addText(
-            L(
-                "专注软硬件定制研发与全平台媒体运营，提供企业级技术与数字内容服务。",
-                ja: "ソフト・ハード受託開発とメディア運用を手がける技術スタジオ。",
-                en: "Software & hardware R&D, multi-platform media ops & digital solutions."
-            ),
-            83, 26, leftW - 93, 30,
-            size: 10, secondary: true, alignment: .left
-        )
+        let topicsY = min(102, bioField.frame.maxY + 6)
+        let topicLabels = [
+            "# AI",
+            L("# 自媒体", ja: "# クリエイター", en: "# Creator"),
+        ]
+        var topicX = idX
+        for topic in topicLabels {
+            let pill = AboutTopicPillView(text: topic)
+            let pillSize = pill.fittingSize
+            body.place(pill, topicX, topicsY, pillSize.width, pillSize.height)
+            topicX += pillSize.width + 6
+        }
 
-        let sep = NSView()
-        sep.wantsLayer = true
-        sep.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
-        authorCard.place(sep, 12, 61, leftW - 24, 0.5)
+        // 2) Full-Width 4-Column Apple Dock Social Bar (Touyin website `.author-dock-grid`)
+        let dockCardY: CGFloat = 132
+        let dockCardH: CGFloat = 88
+        let dockCard = FeedbackCardView(cornerRadius: 15, tone: .subtle)
+        body.place(dockCard, padX, dockCardY, contentW, dockCardH)
 
-        let dockW: CGFloat = 66
-        let dockH: CGFloat = 67
-        let dockGap: CGFloat = 3
-        let dockStartX: CGFloat = 9
-        let dockY: CGFloat = 71
+        let dockPadX: CGFloat = 10
+        let dockGap: CGFloat = 8
+        let dockW: CGFloat = floor((contentW - dockPadX * 2 - dockGap * 3) / 4)
+        let dockH: CGFloat = 76
+        let dockY: CGFloat = 6
         let copiedShort = L("已复制 ✓", ja: "コピー ✓", en: "Copied ✓")
 
         let wechatDock = AboutSocialDockButton(
@@ -4433,7 +4622,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 )
             }
         }
-        authorCard.place(wechatDock, dockStartX, dockY, dockW, dockH)
+        dockCard.place(wechatDock, dockPadX, dockY, dockW, dockH)
 
         let biliDock = AboutSocialDockButton(
             title: L("B 站", ja: "Bilibili", en: "Bilibili"),
@@ -4444,7 +4633,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { [weak self] _ in
             self?.openExternalURL(LocalSystemInspector.authorBilibiliURL)
         }
-        authorCard.place(biliDock, dockStartX + (dockW + dockGap) * 1, dockY, dockW, dockH)
+        dockCard.place(biliDock, dockPadX + (dockW + dockGap) * 1, dockY, dockW, dockH)
 
         let xDock = AboutSocialDockButton(
             title: "X",
@@ -4456,7 +4645,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { [weak self] _ in
             self?.openExternalURL(LocalSystemInspector.feedbackXProfileURL)
         }
-        authorCard.place(xDock, dockStartX + (dockW + dockGap) * 2, dockY, dockW, dockH)
+        dockCard.place(xDock, dockPadX + (dockW + dockGap) * 2, dockY, dockW, dockH)
 
         let qqDock = AboutSocialDockButton(
             title: "QQ",
@@ -4476,117 +4665,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 )
             }
         }
-        authorCard.place(qqDock, dockStartX + (dockW + dockGap) * 3, dockY, dockW, dockH)
+        dockCard.place(qqDock, dockPadX + (dockW + dockGap) * 3, dockY, dockW, dockH)
 
-        // Prominent Studio Official Website Hero Banner right in the bottom-left card
-        let officialSiteHero = AboutWebsiteHeroButton(
-            title: L("宇数官网", ja: "Yushu 公式サイト", en: "Official Website"),
-            urlDisplay: "yushu.ing",
-            ctaText: L("访问官网 ↗", ja: "開く ↗", en: "Visit ↗"),
-            logo: FeedbackAssetLoader.bundledImage(named: "icon-studio-yushu", ext: "png"),
-            toolTip: L("打开宇数工作室官网：https://yushu.ing", ja: "Yushu Studio 公式サイトを開く：https://yushu.ing", en: "Open Yushu Studio Official Website: https://yushu.ing")
-        ) { [weak self] in
-            self?.openExternalURL(LocalSystemInspector.studioWebsiteURL)
-        }
-        authorCard.place(officialSiteHero, 10, 151, leftW - 20, 44)
-
-        // Right Card: Project Website (Highlighted), GitHub Homepage, Studio Open-Source Hub, Updates & Email
-        let rightW: CGFloat = 274
-        let linksCard = FeedbackCardView(cornerRadius: 14, tone: .neutral)
-        body.place(linksCard, 322, 54, rightW, cardH)
-
-        linksCard.addText(
-            L("项目主页与更多", ja: "プロジェクト・リンク", en: "Project & Links"),
-            13, 9, rightW - 26, 15,
-            size: 10.5, weight: .semibold, secondary: true, alignment: .left
-        )
-
-        let rowW: CGFloat = rightW - 20
-        let rowH: CGFloat = 31
-        let rowGap: CGFloat = 3
-        var rowY: CGFloat = 28
-
-        let webSiteRow = AboutLinkRowButton(
-            title: L("项目网站", ja: "公式ガイド", en: "Web Guide"),
-            meta: "yushu-ing.github.io ↗",
-            symbol: "globe",
-            symbolTint: .systemBlue,
-            highlighted: true,
-            toolTip: LocalSystemInspector.localizedWebGuideURL
-        ) { [weak self] _ in
-            self?.openExternalURL(LocalSystemInspector.localizedWebGuideURL)
-        }
-        linksCard.place(webSiteRow, 10, rowY, rowW, rowH)
-        rowY += rowH + rowGap
-
-        let repoRow = AboutLinkRowButton(
-            title: L("项目主页", ja: "GitHub", en: "GitHub Repo"),
-            meta: "MacOverseas ↗",
-            symbol: "chevron.left.forwardslash.chevron.right",
-            symbolTint: .labelColor,
-            toolTip: LocalSystemInspector.projectHomeURL
-        ) { [weak self] _ in
-            self?.openExternalURL(LocalSystemInspector.projectHomeURL)
-        }
-        linksCard.place(repoRow, 10, rowY, rowW, rowH)
-        rowY += rowH + rowGap
-
-        let studioOrgRow = AboutLinkRowButton(
-            title: L("全部开源作品", ja: "OSS 一覧", en: "All Projects"),
-            meta: "yushu-ing ↗",
-            symbol: "square.grid.2x2.fill",
-            symbolTint: .systemIndigo,
-            toolTip: LocalSystemInspector.studioOrgURL
-        ) { [weak self] _ in
-            self?.openExternalURL(LocalSystemInspector.studioOrgURL)
-        }
-        linksCard.place(studioOrgRow, 10, rowY, rowW, rowH)
-        rowY += rowH + rowGap
-
-        let updateMeta: String = {
-            if let newVer = updater.headerPillVersion {
-                return L("新版本 v\(newVer)", ja: "新着 v\(newVer)", en: "New v\(newVer)")
-            }
-            return L("v\(updater.currentVersion) · 检查", ja: "v\(updater.currentVersion) · 確認", en: "v\(updater.currentVersion) · Check")
-        }()
-        let updateRow = AboutLinkRowButton(
-            title: L("检查新版本", ja: "更新確認", en: "Updates"),
-            meta: updateMeta,
-            symbol: "arrow.down.circle.fill",
-            symbolTint: .systemGreen,
-            toolTip: L("检查 GitHub Releases 最新版本 (⌘U)", ja: "GitHub Releases の最新版を確認 (⌘U)", en: "Check GitHub Releases for updates (⌘U)")
-        ) { [weak self] _ in
-            guard let self else { return }
-            let shouldCheck: Bool
-            switch self.updater.state {
-            case .available, .readyToInstall, .downloading, .installing: shouldCheck = false
-            default: shouldCheck = true
-            }
-            self.openUpdateModal(triggerCheck: shouldCheck)
-        }
-        linksCard.place(updateRow, 10, rowY, rowW, rowH)
-        rowY += rowH + rowGap
-
-        let emailRow = AboutLinkRowButton(
-            title: L("反馈邮箱", ja: "メール", en: "Email"),
-            meta: LocalSystemInspector.authorFeedbackEmail,
-            symbol: "envelope.fill",
-            symbolTint: .systemOrange,
-            toolTip: L("点击复制联系邮箱：\(LocalSystemInspector.authorFeedbackEmail)", ja: "クリックしてメールアドレスをコピー：\(LocalSystemInspector.authorFeedbackEmail)", en: "Click to copy email: \(LocalSystemInspector.authorFeedbackEmail)")
-        ) { [weak self] row in
-            guard let self else { return }
-            if self.copyToPasteboard(LocalSystemInspector.authorFeedbackEmail) {
-                row.flashMeta(copiedShort)
-                FloatingPasteHUD.shared.show(
-                    message: L("已复制反馈邮箱：\(LocalSystemInspector.authorFeedbackEmail)", ja: "メールアドレスをコピーしました：\(LocalSystemInspector.authorFeedbackEmail)", en: "Copied email: \(LocalSystemInspector.authorFeedbackEmail)"),
-                    symbol: "envelope.badge.fill",
-                    tint: .systemGreen
-                )
-            }
-        }
-        linksCard.place(emailRow, 10, rowY, rowW, rowH)
-
-        // Full-Width Warm Amber Support Banner: Studio's Official Self-Operated Shop (shop.xiaoyu.ing)
+        // 3) Full-Width Warm Amber Support Banner: Studio's Official Self-Operated Shop (shop.xiaoyu.ing)
         let shopBanner = AboutShopBannerButton(
             title: L("宇数小店", ja: "Yushu ショップ", en: "Yushu Shop"),
             tagText: L("工作室自营 · 支持我们", ja: "公式ショップ · 応援", en: "Official Shop · Support Us"),
@@ -4605,24 +4686,116 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ) { [weak self] in
             self?.openExternalURL(LocalSystemInspector.studioShopURL)
         }
-        body.place(shopBanner, 20, 267, modalW - 40, 52)
+        body.place(shopBanner, padX, 230, contentW, 54)
 
-        // Bottom Open-Source Credits & Star CTA Strip
-        body.addText(
-            L(
-                "开源致谢：enableMacosAI (SkyBlue997, Apache-2.0) · 配套 MacGPS\n© 2026 宇数工作室 · 济南宇数文化传播有限公司 · GPL-3.0 开源",
-                ja: "OSS謝辞：enableMacosAI (SkyBlue997, Apache-2.0) · 連携 MacGPS\n© 2026 Yushu Studio · Jinan Yushu Cultural Communication Co., Ltd.",
-                en: "Credits: enableMacosAI (SkyBlue997, Apache-2.0) · MacGPS Companion\n© 2026 Yushu Studio · Jinan Yushu Cultural Communication Co., Ltd."
-            ),
-            20, 327, 420, 32,
-            size: 10, secondary: true, alignment: .left
-        )
+        // 4) Hairline Divider + Bottom Action Pill Row (Touyin website `.author-actions`)
+        let actionsSep = NSBox()
+        actionsSep.boxType = .separator
+        body.place(actionsSep, padX, 296, contentW, 1)
 
-        let starBtn = LaunchActionButton(L("给作者点 Star", ja: "Star で応援", en: "Star Repo"), symbol: "star.fill", primary: true) { [weak self] _ in
-            self?.openGitHubStarPage()
+        let actionFont = NSFont.systemFont(ofSize: 11.5, weight: .medium)
+        func measurePillWidth(_ button: LaunchActionButton, candidates: [String]) -> CGFloat {
+            let maxTextW = candidates.reduce(CGFloat(0)) { best, label in
+                max(best, ceil((label as NSString).size(withAttributes: [.font: actionFont]).width))
+            }
+            let iconW = ceil(button.image?.size.width ?? 0)
+            return maxTextW + iconW + 28
         }
-        starBtn.font = .systemFont(ofSize: 12, weight: .semibold)
-        body.place(starBtn, modalW - 144, 328, 124, 30)
+
+        let actionsY: CGFloat = 306
+        let actionsH: CGFloat = 29
+        let actionsGap: CGFloat = 8
+
+        let githubBtn = LaunchActionButton(
+            L("GitHub 主页 ↗", ja: "GitHub ↗", en: "GitHub ↗"),
+            symbol: "chevron.left.forwardslash.chevron.right"
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.projectHomeURL)
+        }
+        githubBtn.font = actionFont
+        githubBtn.toolTip = LocalSystemInspector.projectHomeURL
+        let githubW = measurePillWidth(githubBtn, candidates: [githubBtn.title])
+        body.place(githubBtn, padX, actionsY, githubW, actionsH)
+
+        let websiteBtn = LaunchActionButton(
+            L("宇数官网 ↗", ja: "公式サイト ↗", en: "yushu.ing ↗"),
+            symbol: "globe",
+            symbolTint: .systemBlue
+        ) { [weak self] _ in
+            self?.openExternalURL(LocalSystemInspector.studioWebsiteURL)
+        }
+        websiteBtn.font = actionFont
+        websiteBtn.toolTip = L("打开宇数工作室官网：https://yushu.ing", ja: "Yushu Studio 公式サイトを開く：https://yushu.ing", en: "Open Yushu Studio Official Website: https://yushu.ing")
+        let websiteW = measurePillWidth(websiteBtn, candidates: [websiteBtn.title])
+        body.place(websiteBtn, githubBtn.frame.maxX + actionsGap, actionsY, websiteW, actionsH)
+
+        let emailDefaultTitle = L(
+            "联系邮箱 \(LocalSystemInspector.authorFeedbackEmail)",
+            ja: "メール \(LocalSystemInspector.authorFeedbackEmail)",
+            en: "Email \(LocalSystemInspector.authorFeedbackEmail)"
+        )
+        var emailResetWork: DispatchWorkItem?
+        let emailBtn = LaunchActionButton(
+            emailDefaultTitle,
+            symbol: "envelope.fill",
+            symbolTint: .systemOrange
+        ) { [weak self] sender in
+            guard let self else { return }
+            if self.copyToPasteboard(LocalSystemInspector.authorFeedbackEmail) {
+                emailResetWork?.cancel()
+                sender.title = copiedShort
+                let work = DispatchWorkItem { [weak sender] in
+                    sender?.title = emailDefaultTitle
+                }
+                emailResetWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: work)
+                FloatingPasteHUD.shared.show(
+                    message: L("已复制联系邮箱：\(LocalSystemInspector.authorFeedbackEmail)", ja: "メールアドレスをコピーしました：\(LocalSystemInspector.authorFeedbackEmail)", en: "Copied email: \(LocalSystemInspector.authorFeedbackEmail)"),
+                    symbol: "envelope.badge.fill",
+                    tint: .systemGreen
+                )
+            }
+        }
+        emailBtn.font = actionFont
+        emailBtn.toolTip = L("点击复制联系邮箱：\(LocalSystemInspector.authorFeedbackEmail)", ja: "クリックしてメールアドレスをコピー：\(LocalSystemInspector.authorFeedbackEmail)", en: "Click to copy email: \(LocalSystemInspector.authorFeedbackEmail)")
+        let emailW = measurePillWidth(emailBtn, candidates: [emailDefaultTitle, copiedShort])
+        body.place(emailBtn, websiteBtn.frame.maxX + actionsGap, actionsY, emailW, actionsH)
+
+        let updateBtnTitle: String = {
+            if let newVer = updater.headerPillVersion {
+                return L("新版本 v\(newVer)", ja: "新着 v\(newVer)", en: "New v\(newVer)")
+            }
+            return L("检查更新", ja: "更新確認", en: "Updates")
+        }()
+        let updateBtn = LaunchActionButton(
+            updateBtnTitle,
+            symbol: "arrow.down.circle.fill",
+            symbolTint: .systemGreen
+        ) { [weak self] _ in
+            guard let self else { return }
+            let shouldCheck: Bool
+            switch self.updater.state {
+            case .available, .readyToInstall, .downloading, .installing: shouldCheck = false
+            default: shouldCheck = true
+            }
+            self.openUpdateModal(triggerCheck: shouldCheck)
+        }
+        updateBtn.font = actionFont
+        updateBtn.toolTip = L("检查 GitHub Releases 最新版本 (⌘U)", ja: "GitHub Releases の最新版を確認 (⌘U)", en: "Check GitHub Releases for updates (⌘U)")
+        let updateW = measurePillWidth(updateBtn, candidates: [updateBtnTitle])
+        body.place(updateBtn, modalW - padX - updateW, actionsY, updateW, actionsH)
+
+        // 5) Compact Single-Line Legal & Open-Source Credits Strip
+        let footerField = body.addText(
+            L(
+                "© 2026 宇数工作室 · 济南宇数文化传播有限公司 · GPL-3.0 开源 · 致谢 enableMacosAI & MacGPS",
+                ja: "© 2026 Yushu Studio · 済南宇数文化伝播有限公司 · GPL-3.0 · 謝辞 enableMacosAI & MacGPS",
+                en: "© 2026 Yushu Studio · GPL-3.0 Open Source · Credits: enableMacosAI & MacGPS"
+            ),
+            padX, 346, contentW, 15,
+            size: 9.8, secondary: true, alignment: .left
+        )
+        footerField.textColor = .tertiaryLabelColor
     }
 
     func showIdeaSubmissionModal(returnToStarContext: StarPromptContext = .manualSupport) {
@@ -4960,6 +5133,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 tint: .systemOrange
             )
             return
+        }
+        #endif
+    }
+
+    private func launchMacOS273Downloader() {
+        let showLaunchedNotice = { [weak self] in
+            self?.recheckOnReturn = .appleIntelligence
+            self?.showNotice(
+                title: L("已在终端启动 27.3 下载", ja: "端末で 27.3 取得を開始", en: "Downloading 27.3 in Terminal"),
+                details: L(
+                    "终端正在通过苹果官方命令下载 macOS 27.3（26C62，约 18 GB），完成后会自动弹出安装器。\n\n升级进入 27.3 后，记得在「系统设置 → 软件更新」关闭「自动安装 macOS 更新」，再回到本软件重新检测。",
+                    ja: "端末で Apple 公式コマンドにより macOS 27.3（26C62・約 18 GB）を取得中です。完了するとインストーラが自動で開きます。\n\n更新後は「システム設定 → ソフトウェアアップデート」で自動インストールをオフにしてください。",
+                    en: "Terminal is fetching exact macOS 27.3 (26C62, ~18 GB) via Apple's official command and will auto-launch the installer when done.\n\nAfter upgrading, turn off \"Install macOS updates\" in Software Update settings, then recheck here."
+                ),
+                glyph: "terminal.fill",
+                tint: .systemGreen,
+                primaryTitle: L("好的", ja: "OK", en: "OK"),
+                secondaryTitle: L("复制命令", ja: "コマンドコピー", en: "Copy Command"),
+                secondaryButtonAction: { [weak self] sender in
+                    if self?.copyToPasteboard(MacOS273InstallerBuilder.cliCommand) == true {
+                        sender.title = L("已复制命令", ja: "コピー済み", en: "Command Copied")
+                    }
+                }
+            )
+        }
+        let showFallbackNotice = { [weak self] in
+            self?.showNotice(
+                title: L("未能自动打开终端", ja: "ターミナルを開けませんでした", en: "Couldn't Open Terminal"),
+                details: L(
+                    "请点下方复制命令，手动打开「终端」粘贴并回车执行，即可精准下载 macOS 27.3（26C62）官方安装器。",
+                    ja: "下のボタンからコマンドをコピーし、「ターミナル」に貼り付けて実行すると macOS 27.3（26C62）を取得できます。",
+                    en: "Copy the command below, open Terminal, paste and press Return to download the official macOS 27.3 (26C62) installer."
+                ),
+                glyph: "exclamationmark.circle",
+                tint: .systemOrange,
+                primaryTitle: L("好的", ja: "OK", en: "OK"),
+                secondaryTitle: L("复制命令", ja: "コマンドコピー", en: "Copy Command"),
+                secondaryButtonAction: { [weak self] sender in
+                    if self?.copyToPasteboard(MacOS273InstallerBuilder.cliCommand) == true {
+                        sender.title = L("已复制命令", ja: "コピー済み", en: "Command Copied")
+                    }
+                }
+            )
+        }
+
+        #if LAUNCHPAD_TEST
+        let targetDir = testCommandScriptDirectory ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("MacOverseas-273-Test-\(UUID().uuidString)")
+        do {
+            let scriptURL = try MacOS273InstallerBuilder.writeCommandScript(to: targetDir)
+            lastLaunchedCommandScriptURL = scriptURL
+            showLaunchedNotice()
+        } catch {
+            lastLaunchedCommandScriptURL = nil
+            showFallbackNotice()
+        }
+        return
+        #else
+        guard let scriptURL = try? MacOS273InstallerBuilder.writeCommandScript() else {
+            showFallbackNotice()
+            return
+        }
+        let terminalURL = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
+        if FileManager.default.fileExists(atPath: terminalURL.path) {
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.open([scriptURL], withApplicationAt: terminalURL, configuration: cfg) { _, err in
+                DispatchQueue.main.async {
+                    if err == nil {
+                        showLaunchedNotice()
+                    } else if NSWorkspace.shared.open(scriptURL) {
+                        showLaunchedNotice()
+                    } else {
+                        showFallbackNotice()
+                    }
+                }
+            }
+        } else if NSWorkspace.shared.open(scriptURL) {
+            showLaunchedNotice()
+        } else {
+            showFallbackNotice()
         }
         #endif
     }

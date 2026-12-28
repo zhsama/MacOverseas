@@ -11,3 +11,5 @@ Modifications by MacOverseas (2026-12-16):
   detecting amfi=0x80) in install.sh.
 - Added allowlisted unlock-refresh command and preserved chflags stderr / SIP & Full Disk Access
   diagnostics when unlocking legacy uchg/schg eligibility locks in install.sh (2026-12-18).
+- Cleared kext staging (`kmutil clear-staging`) and surfaced Apple Silicon AuxKC rebuild / Full
+  Security restoration guidance on uninstall in install.sh (2026-12-25).

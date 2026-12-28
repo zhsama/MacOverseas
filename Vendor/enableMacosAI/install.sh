@@ -3,10 +3,11 @@
 # install.sh — RegionSpoof 一键安装器
 # 在国行 Mac(Apple Silicon / macOS 15.1+)上开启完整 Apple 智能(端侧 + PCC 云端)。
 #
-# Modified by MacOverseas (yushu-ing/MacOverseas, 2026-12-16..2026-12-18) under Apache-2.0 Section 4(b):
+# Modified by MacOverseas (yushu-ing/MacOverseas, 2026-12-16..2026-12-25) under Apache-2.0 Section 4(b):
 # moved LaunchDaemon loader path to root-only /Library/Application Support/MacOverseas/,
 # added macOS >= 15.1 preflight gate, hardened AMFI boot-arg detection/removal,
-# and surfaced chflags stderr/policy hints on allowlisted unlock-refresh failures.
+# surfaced chflags stderr/policy hints on allowlisted unlock-refresh failures,
+# and cleared kext staging + added Apple Silicon AuxKC rebuild guidance on uninstall.
 #
 # 用法:
 #   sudo ./install.sh             安装 / 升级(默认;重复运行即升级)
@@ -463,14 +464,23 @@ do_install(){
 # ───────── 卸载 ─────────
 do_uninstall(){
   banner; hr; info "卸载 RegionSpoof"
+  local was_loaded=0
+  kext_loaded && was_loaded=1
   launchctl bootout "$DAEMON" >/dev/null 2>&1 || true
   rm -f "$PLIST_DST" "$LOADER_DST" "$LEGACY_LOADER_DST"
   rmdir "$LOADER_DIR" >/dev/null 2>&1 || true
   kmutil unload -b "$KEXT_ID" >/dev/null 2>&1 || true
   rm -rf "$KEXT_DST"
-  ok "已移除 kext / LaunchDaemon / 加载脚本"
+  kmutil clear-staging >/dev/null 2>&1 || true
+  ok "已移除 kext / LaunchDaemon / 加载脚本并清理暂存目录"
   refresh_ai || warn "资格服务刷新失败；请重启以恢复原始区域并重新计算。"
-  hr; warn "重启后区域恢复为原始(CH),Apple 智能关闭。如需恢复最高安全性，请在恢复模式「启动安全性实用工具」选回「完整安全性」并执行 csrutil enable。"
+  hr
+  if [ "$was_loaded" = 1 ] || [ "$(uname -m)" = "arm64" ]; then
+    echo "AUXKC_REBUILD_HINT"
+    warn "Apple Silicon 的内核缓存（AuxKC）可能仍残留 RegionSpoof：重启后若仍显示 LL/A，请在终端运行 sudo kmutil rebuild 并授权后重启，或在恢复模式「启动安全性实用工具」选回「完整安全性」并执行 csrutil enable。"
+  else
+    warn "重启后区域恢复为原始(CH),Apple 智能关闭。如需恢复最高安全性，请在恢复模式「启动安全性实用工具」选回「完整安全性」并执行 csrutil enable。"
+  fi
   hr
 }
 

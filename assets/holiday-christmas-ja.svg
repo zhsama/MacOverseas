@@ -1,0 +1,74 @@
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" width="540" height="44" viewBox="0 0 540 44" role="img" aria-label="メリークリスマス · Merry Christmas 2026 · 素敵なホリデーを">
+  <defs>
+    <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fff5f5"/>
+      <stop offset="50%" stop-color="#f7fbff"/>
+      <stop offset="100%" stop-color="#f2fbf5"/>
+    </linearGradient>
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#281820"/>
+      <stop offset="50%" stop-color="#17202e"/>
+      <stop offset="100%" stop-color="#152620"/>
+    </linearGradient>
+    <linearGradient id="border-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f5b8c2"/>
+      <stop offset="50%" stop-color="#c3dcfa"/>
+      <stop offset="100%" stop-color="#a8dfc0"/>
+    </linearGradient>
+    <linearGradient id="border-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8f3649"/>
+      <stop offset="50%" stop-color="#355178"/>
+      <stop offset="100%" stop-color="#2a6849"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .pill { fill: url(#bg-light); stroke: url(#border-light); stroke-width: 1.1; }
+    .title { fill: #b91c34; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "SF Pro Text", sans-serif; font-size: 12.5px; font-weight: 700; }
+    .sub { fill: #334155; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "SF Pro Text", sans-serif; font-size: 12px; font-weight: 500; }
+    .dot { fill: #94a3b8; }
+    .flake { stroke: #60a5fa; opacity: 0.65; }
+    .gold { fill: #eab308; }
+    .pine { fill: #15803d; }
+    .berry { fill: #e11d48; }
+    :target .pill { fill: url(#bg-dark); stroke: url(#border-dark); }
+    :target .title { fill: #fda4af; }
+    :target .sub { fill: #e2e8f0; }
+    :target .dot { fill: #64748b; }
+    :target .flake { stroke: #93c5fd; opacity: 0.72; }
+    :target .gold { fill: #facc15; }
+    :target .pine { fill: #34d399; }
+    :target .berry { fill: #fb7185; }
+  </style>
+  <rect class="pill" x="1" y="2" width="538" height="40" rx="20"/>
+  <g transform="translate(26, 22)">
+    <polygon class="pine" points="0,-10 -6.5,-1 6.5,-1"/>
+    <polygon class="pine" points="0,-4.5 -8,6 8,6"/>
+    <rect x="-1.6" y="6" width="3.2" height="3.2" rx="0.8" fill="#a16207"/>
+    <circle class="berry" cx="-2.2" cy="1.2" r="1.25"/>
+    <circle class="gold" cx="2.6" cy="3.0" r="1.25"/>
+    <path class="gold" d="M0,-13 L0.9,-10.8 L3.2,-10.5 L1.4,-9.0 L1.9,-6.8 L0,-8.0 L-1.9,-6.8 L-1.4,-9.0 L-3.2,-10.5 L-0.9,-10.8 Z"/>
+  </g>
+  <g class="flake" transform="translate(49, 22)" stroke-width="1.2" stroke-linecap="round" fill="none">
+    <line x1="0" y1="-5.5" x2="0" y2="5.5"/>
+    <line x1="-4.8" y1="-2.8" x2="4.8" y2="2.8"/>
+    <line x1="-4.8" y1="2.8" x2="4.8" y2="-2.8"/>
+  </g>
+  <text x="270" y="26.5" text-anchor="middle">
+    <tspan class="title">メリークリスマス</tspan><tspan class="dot"> · </tspan><tspan class="sub">Merry Christmas 2026</tspan><tspan class="dot"> · </tspan><tspan class="sub">素敵なホリデーを</tspan>
+  </text>
+  <g class="flake" transform="translate(491, 22)" stroke-width="1.2" stroke-linecap="round" fill="none">
+    <line x1="0" y1="-5.5" x2="0" y2="5.5"/>
+    <line x1="-4.8" y1="-2.8" x2="4.8" y2="2.8"/>
+    <line x1="-4.8" y1="2.8" x2="4.8" y2="-2.8"/>
+  </g>
+  <g transform="translate(514, 22)">
+    <path class="pine" d="M0,0 C-3,-6 -9,-7 -11,-2 C-7,-1 -4,1 0,0 Z"/>
+    <path class="pine" d="M0,0 C3,-6 9,-7 11,-2 C7,-1 4,1 0,0 Z"/>
+    <circle class="berry" cx="-2.4" cy="1.8" r="2.3"/>
+    <circle class="berry" cx="2.4" cy="1.8" r="2.3"/>
+    <circle class="berry" cx="0" cy="-1.6" r="2.3"/>
+    <circle cx="-3.1" cy="1.0" r="0.7" fill="#fff" opacity="0.8"/>
+    <circle cx="1.7" cy="1.0" r="0.7" fill="#fff" opacity="0.8"/>
+    <circle cx="-0.7" cy="-2.3" r="0.7" fill="#fff" opacity="0.8"/>
+  </g>
+</svg>

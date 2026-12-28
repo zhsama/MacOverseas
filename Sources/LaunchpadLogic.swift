@@ -81,7 +81,7 @@ enum LaunchTileStatus: Equatable {
         case .bridgeNeedsQwen: return L("待开千问", ja: "Qwen 未有効", en: "Enable Qwen")
         case .bridgeStopped: return L("未运行", ja: "停止中", en: "Stopped")
         case .bridgeReady: return L("免 SIP 可用", ja: "SIP 不要", en: "No-SIP Ready")
-        case .bridgeOSOnly: return L("27.3 专有", ja: "27.3 専用", en: "27.3+ Only")
+        case .bridgeOSOnly: return L("27.3 专有", ja: "27.3 専用", en: "27.3 Only")
         case .bridgeOSBlocked(let installed):
             return installed
                 ? L("27.3.1 需清理", ja: "27.3.1 要削除", en: "Remove (27.3.1)")
@@ -102,8 +102,8 @@ struct ScenarioLaunchTarget: Equatable {
 }
 
 enum AppleIntelligenceOSBand: Equatable {
-    case macOS273OrLater
-    case beforeMacOS273
+    case macOS273Exact
+    case otherVersions
 }
 
 struct AppleIntelligenceVersionBullet: Equatable {
@@ -201,8 +201,24 @@ struct LaunchpadState {
             && !snapshot.hasRegionSpoofKext
     }
 
+    /// True only on exact macOS 27.3 (26C62) where Zero-SIP QwenBridge is supported;
+    /// false on both pre-27.3 (15.1–27.2) and macOS 27.3.1+ (where Anvil enforces System Root TLS).
+    var isExactMacOS273Band: Bool {
+        snapshot.isOnQwenTrackOS && !snapshot.isQwenBridgeBlockedByOS
+    }
+
+    /// True when this Apple Silicon China Mainland Mac is below macOS 27.3 (macOS 11.0–27.2.x),
+    /// so it can safely upgrade in place to exact macOS 27.3 (26C62) via Apple's official full installer.
+    var canDownloadMacOS273Installer: Bool {
+        snapshot.isAppleSilicon
+            && snapshot.regionClass.isChinaMainland
+            && !snapshot.isOnQwenTrackOS
+            && !snapshot.isQwenBridgeBlockedByOS
+            && snapshot.osMajorVersion >= 11
+    }
+
     /// True whenever Apple Silicon hardware, macOS >= 15.1, and internal boot disk allow Apple Intelligence,
-    /// so the pre-entry macOS 27.3+ vs. <27.3 version selector & feature comparison applies.
+    /// so the pre-entry macOS 27.3 vs. non-27.3 version selector & feature comparison applies.
     var supportsAppleIntelligenceVersionGuide: Bool {
         snapshot.isAppleSilicon
             && snapshot.supportsAppleIntelligenceOS
@@ -223,7 +239,7 @@ struct LaunchpadState {
             return base
         }
         if snapshot.isOnQwenTrackOS {
-            return "macOS 27.3+"
+            return "macOS 27.3"
         }
         return base
     }
@@ -232,120 +248,114 @@ struct LaunchpadState {
         let os = detectedOSDisplayLabel
         let region = snapshot.regionClass.shortBadge
         return L(
-            "已识别本机：\(os)（\(region)），27.3 及以上与以下功能不同：",
-            ja: "検出環境：\(os)（\(region)）。27.3 以降と未満で機能が異なります：",
-            en: "Detected \(os) (\(region)). Features differ before and from macOS 27.3:"
+            "已识别本机：\(os)（\(region)），macOS 27.3 与非 27.3 方案不同：",
+            ja: "検出環境：\(os)（\(region)）。macOS 27.3 と他バージョンで方式が異なります：",
+            en: "Detected \(os) (\(region)). macOS 27.3 and other versions differ:"
         )
     }
 
-    /// Builds the side-by-side macOS 27.3+ vs. <27.3 feature-difference cards for the Apple Intelligence entry modal.
+    /// Builds the side-by-side macOS 27.3 (26C62) vs. non-27.3 (15.1–27.2 & 27.3.1+) feature-difference cards.
     func appleIntelligenceVersionCards() -> [AppleIntelligenceVersionCard] {
-        let is273Plus = snapshot.isOnQwenTrackOS
+        let isExact273 = isExactMacOS273Band
         let isBridgeBlocked = snapshot.isQwenBridgeBlockedByOS
         let os = detectedOSDisplayLabel
         let isChina = snapshot.regionClass.isChinaMainland
         let isOverseas = !isChina && snapshot.regionClass != .unknown
 
-        let badge273Plus: String
-        if is273Plus {
-            badge273Plus = L("当前本机 · \(os)", ja: "本機 · \(os)", en: "This Mac · \(os)")
-        } else if isChina {
-            badge273Plus = L("升级可免关 SIP", ja: "更新で SIP 不要", en: "Upgrade · No SIP")
-        } else {
-            badge273Plus = L("新版特性 · 27.3+", ja: "新版機能 · 27.3+", en: "macOS 27.3+ Track")
-        }
+        let badge273: String = isExact273
+            ? L("当前本机 · \(os)", ja: "本機 · \(os)", en: "This Mac · \(os)")
+            : L("仅限 27.3（26C62）", ja: "27.3（26C62）限定", en: "macOS 27.3 Only")
 
-        let subtitle273Plus: String
-        if isOverseas {
-            subtitle273Plus = L("海外轨直通 · 免关 SIP", ja: "海外枠をそのまま利用 · SIP不要", en: "Overseas track · No SIP needed")
-        } else if isBridgeBlocked {
-            subtitle273Plus = L("国行原生自带 · 27.3.1+ 桥接受限", ja: "中国版標準 · 27.3.1+ 橋制限", en: "Native AI · Bridge blocked 27.3.1+")
-        } else {
-            subtitle273Plus = L("双路线可选：免 SIP 桥接 / 海外版", ja: "2ルート選択可：SIP不要橋 / 海外版", en: "2 routes: Zero-SIP Bridge / Global")
-        }
+        let subtitle273: String = isOverseas
+            ? L("海外轨直通 · 免关 SIP", ja: "海外枠をそのまま利用 · SIP不要", en: "Overseas track · No SIP needed")
+            : L("双路线：免 SIP 桥接 / 半关 SIP 海外", ja: "2ルート：SIP不要橋 / 半SIP海外", en: "2 routes: Zero-SIP Bridge / Half-SIP")
 
-        let secondBullet273Plus: AppleIntelligenceVersionBullet = isBridgeBlocked
-            ? AppleIntelligenceVersionBullet(
-                text: L("△ 免 SIP 换模型仅限 27.3（27.3.1+ 已受限）", ja: "△ SIP不要モデル切替は 27.3 のみ（27.3.1+ 制限）", en: "△ Zero-SIP bridge is 27.3 only (blocked 27.3.1+)"),
-                isCaution: true
-            )
-            : AppleIntelligenceVersionBullet(
-                text: L("✓ 27.3 可免 SIP 换任意模型（27.3.1+ 已受限）", ja: "✓ 27.3 で SIP 不要モデル切替可（27.3.1+ 制限）", en: "✓ Zero-SIP Any AI on 27.3 (blocked 27.3.1+)"),
-                isCaution: false
-            )
-
-        let thirdBullet273Plus: String
+        let thirdBullet273: String
         if isChina {
-            thirdBullet273Plus = L("✓ 也可进恢复模式解锁海外版 + 原生 ChatGPT", ja: "✓ リカバリで海外フル版＋純正ChatGPT解除も可", en: "✓ Or unlock Global AI + ChatGPT (Recovery)")
+            thirdBullet273 = L("✓ 也可半关 SIP 解锁海外版 + 原生 ChatGPT", ja: "✓ 半 SIP（kext）で海外フル版＋ChatGPT も可", en: "✓ Or half-SIP kext for Global AI + ChatGPT")
         } else if isOverseas {
-            thirdBullet273Plus = L("✓ 外版免关 SIP 直接启用海外版 + 原生 ChatGPT", ja: "✓ 海外版は SIP 不要で純正 ChatGPT まで利用可", en: "✓ Overseas Macs use Global AI + ChatGPT (no SIP)")
+            thirdBullet273 = L("✓ 外版免关 SIP 直接启用海外版 + 原生 ChatGPT", ja: "✓ 海外版は SIP 不要で純正 ChatGPT まで利用可", en: "✓ Overseas Macs use Global AI + ChatGPT (no SIP)")
         } else {
-            thirdBullet273Plus = L("✓ 也可解锁海外版 + 原生 ChatGPT（外版免关 SIP）", ja: "✓ 海外版＋純正ChatGPT解除も可（海外機SIP不要）", en: "✓ Global AI + ChatGPT supported (no SIP overseas)")
+            thirdBullet273 = L("✓ 也可解锁海外版 + 原生 ChatGPT（外版免关 SIP）", ja: "✓ 海外版＋純正ChatGPT解除も可（海外機SIP不要）", en: "✓ Global AI + ChatGPT supported (no SIP overseas)")
         }
 
-        let card273Plus = AppleIntelligenceVersionCard(
-            band: .macOS273OrLater,
-            isCurrentMac: is273Plus,
-            badgeText: badge273Plus,
-            title: L("macOS 27.3 及以上", ja: "macOS 27.3 以降", en: "macOS 27.3 or Later"),
-            subtitle: subtitle273Plus,
+        let card273 = AppleIntelligenceVersionCard(
+            band: .macOS273Exact,
+            isCurrentMac: isExact273,
+            badgeText: badge273,
+            title: "macOS 27.3",
+            subtitle: subtitle273,
             bullets: [
                 AppleIntelligenceVersionBullet(
                     text: L("✓ 国行原生自带 Apple 智能，免关 SIP 可用", ja: "✓ 中国版は Apple Intelligence 標準対応（SIP不要）", en: "✓ China Macs include native AI (Qwen, no SIP)"),
                     isCaution: false
                 ),
-                secondBullet273Plus,
                 AppleIntelligenceVersionBullet(
-                    text: thirdBullet273Plus,
+                    text: L("✓ 唯一支持免 SIP 换任意模型（27.3 专有）", ja: "✓ SIP 不要の任意モデル切替に対応（27.3 限定）", en: "✓ Only version supporting Zero-SIP Any AI"),
+                    isCaution: false
+                ),
+                AppleIntelligenceVersionBullet(
+                    text: thirdBullet273,
                     isCaution: false
                 ),
             ],
-            buttonTitle: L("选择 27.3 及以上", ja: "27.3 以降を選択", en: "Choose 27.3+")
+            buttonTitle: L("选择 macOS 27.3", ja: "macOS 27.3 を選択", en: "Choose macOS 27.3")
         )
 
-        let badgeBefore273 = !is273Plus
+        let badgeOther: String = !isExact273
             ? L("当前本机 · \(os)", ja: "本機 · \(os)", en: "This Mac · \(os)")
-            : L("旧版系统 · 15.1–27.2", ja: "旧バージョン · 15.1–27.2", en: "Older · 15.1–27.2")
+            : L("15.1–27.2 及 27.3.1+", ja: "15.1–27.2・27.3.1+", en: "15.1–27.2 & 27.3.1+")
 
-        let thirdBulletBefore273: AppleIntelligenceVersionBullet
+        let subtitleOther: String
+        if isBridgeBlocked && isChina {
+            subtitleOther = L("27.3.1+ 推荐半关 SIP 解锁海外版", ja: "27.3.1+ は半 SIP で海外版解除", en: "27.3.1+: Half-SIP Global Unlock")
+        } else {
+            subtitleOther = L("15.1–27.2 及 27.3.1+ · 海外版路线", ja: "15.1–27.2・27.3.1+ · 海外版", en: "15.1–27.2 & 27.3.1+ · Global Route")
+        }
+
+        let secondBulletOther = AppleIntelligenceVersionBullet(
+            text: isBridgeBlocked
+                ? L("✕ 27.3.1+ 桥接已失效（关 SIP 也无效）", ja: "✕ 27.3.1+ は橋不可（SIP 無効でも不可）", en: "✕ Bridge blocked on 27.3.1+ (even SIP off)")
+                : L("✕ 不支持免 SIP 换模型（27.3.1+ 亦失效）", ja: "✕ SIP 不要モデル切替不可（27.3.1+ も不可）", en: "✕ No Zero-SIP Any AI (blocked on 27.3.1+)"),
+            isCaution: true
+        )
+
+        let thirdBulletOther: AppleIntelligenceVersionBullet
         if isChina {
-            thirdBulletBefore273 = AppleIntelligenceVersionBullet(
-                text: L("△ 国行需恢复模式放行 kext，暂不可开 iOS App", ja: "△ 中国版はリカバリでkext許可（iOSアプリ停止）", en: "△ CH/A needs Recovery kext (pauses iOS apps)"),
+            thirdBulletOther = AppleIntelligenceVersionBullet(
+                text: L("△ 国行需半关 SIP 放行 kext，暂不可开 iOS App", ja: "△ 中国版は半 SIP（kext 許可・iOS アプリ停止）", en: "△ CH/A uses half-SIP kext (pauses iOS apps)"),
                 isCaution: true
             )
         } else if isOverseas {
-            thirdBulletBefore273 = AppleIntelligenceVersionBullet(
+            thirdBulletOther = AppleIntelligenceVersionBullet(
                 text: L("✓ 外版免关 SIP 解锁海外版，照常开 iOS App", ja: "✓ 海外版は SIP 不要で解除・iOSアプリも維持", en: "✓ Overseas Macs need no SIP; keeps iOS apps"),
                 isCaution: false
             )
         } else {
-            thirdBulletBefore273 = AppleIntelligenceVersionBullet(
-                text: L("△ 国行需恢复模式放行 kext，外版免关 SIP", ja: "△ 中国版は要リカバリ・海外版は SIP 不要", en: "△ CH/A needs Recovery kext (overseas: no SIP)"),
+            thirdBulletOther = AppleIntelligenceVersionBullet(
+                text: L("△ 国行需半关 SIP 放行 kext，外版免关 SIP", ja: "△ 中国版は半 SIP（要リカバリ）・海外版不要", en: "△ CH/A uses half-SIP kext (overseas: no SIP)"),
                 isCaution: true
             )
         }
 
-        let cardBefore273 = AppleIntelligenceVersionCard(
-            band: .beforeMacOS273,
-            isCurrentMac: !is273Plus,
-            badgeText: badgeBefore273,
-            title: L("macOS 27.3 以下", ja: "macOS 27.3 未満", en: "Before macOS 27.3"),
-            subtitle: L("仅海外版路线（15.1+，中文 15.4+）", ja: "海外版のみ（15.1+・日本語 15.4+）", en: "Global route only (15.1+, CN/JA 15.4+)"),
+        let cardOther = AppleIntelligenceVersionCard(
+            band: .otherVersions,
+            isCurrentMac: !isExact273,
+            badgeText: badgeOther,
+            title: L("非 27.3 版本", ja: "27.3 以外のバージョン", en: "Other Versions (Non-27.3)"),
+            subtitle: subtitleOther,
             bullets: [
                 AppleIntelligenceVersionBullet(
                     text: L("✓ 可解锁海外版 Apple 智能 + 原生 ChatGPT", ja: "✓ 海外版 Apple Intelligence・純正ChatGPTを解除", en: "✓ Unlocks Global Apple Intelligence & ChatGPT"),
                     isCaution: false
                 ),
-                AppleIntelligenceVersionBullet(
-                    text: L("✕ 无国行千问入口，不支持免 SIP 换大模型", ja: "✕ Qwen枠なし・SIP不要モデル切替には非対応", en: "✕ No Qwen track; Zero-SIP Any AI unavailable"),
-                    isCaution: true
-                ),
-                thirdBulletBefore273,
+                secondBulletOther,
+                thirdBulletOther,
             ],
-            buttonTitle: L("选择 27.3 以下", ja: "27.3 未満を選択", en: "Choose < 27.3")
+            buttonTitle: L("选择非 27.3 版本", ja: "27.3 以外を選択", en: "Choose Non-27.3")
         )
 
-        return [card273Plus, cardBefore273]
+        return [card273, cardOther]
     }
 
     func status(forTile tile: LaunchpadTileID) -> LaunchTileStatus {
@@ -558,7 +568,9 @@ struct LaunchpadState {
             if snapshot.regionClass.isChinaMainland {
                 if snapshot.sip.kextSigningDisabled {
                     return LaunchNextAction(
-                        summary: L("恢复模式已放行！直接在软件内一键安装内置国行区码解锁（RegionSpoof），无需跳 GitHub 或敲终端。", ja: "リカバリ設定は完了しています！内蔵の地域コード解除（RegionSpoof）をそのままワンクリックで導入できます。", en: "Recovery Mode is ready. Install the built-in RegionSpoof unlock right here—no GitHub downloads or Terminal needed."),
+                        summary: snapshot.isQwenBridgeBlockedByOS
+                            ? L("27.3.1+ 半关 SIP 已放行！直接在软件内一键安装内置国行区码解锁（RegionSpoof），重启即切海外版 Apple 智能 + 原生 ChatGPT。", ja: "27.3.1+ の半 SIP 設定済みです！内蔵の地域コード解除（RegionSpoof）をワンクリック導入して再起動すると海外版 Apple Intelligence＋ChatGPT が有効になります。", en: "Half-SIP is ready on 27.3.1+. Install built-in RegionSpoof in one click and restart to enable Global Apple Intelligence & native ChatGPT.")
+                            : L("恢复模式已放行！直接在软件内一键安装内置国行区码解锁（RegionSpoof），无需跳 GitHub 或敲终端。", ja: "リカバリ設定は完了しています！内蔵の地域コード解除（RegionSpoof）をそのままワンクリックで導入できます。", en: "Recovery Mode is ready. Install the built-in RegionSpoof unlock right here—no GitHub downloads or Terminal needed."),
                         buttonLabel: L("一键安装国行区码解锁", ja: "地域コード解除をインストール", en: "Install Region Unlock"),
                         destination: .builtInRegionSpoofInstall,
                         canRefreshPCC: false,
@@ -566,7 +578,9 @@ struct LaunchpadState {
                     )
                 }
                 return LaunchNextAction(
-                    summary: L("国行可改区码！只需先在开机恢复模式放行 1 次第三方扩展，重启回来即可在本软件内一键安装。", ja: "中国本土版でも解除可能です！まずリカバリモードで 1 回だけ拡張を許可し、再起動後にアプリ内でワンクリック導入します。", en: "Mainland China Macs can be unlocked. Allow third-party extensions once in Recovery Mode, restart, then install in one click here."),
+                    summary: snapshot.isQwenBridgeBlockedByOS
+                        ? L("macOS 27.3.1+ 国行海外方案：先在恢复模式半关 SIP（--without kext）放行 1 次第三方扩展，重启回来即可一键安装区码解锁。", ja: "macOS 27.3.1+ 中国本土版の海外ルート：リカバリで半 SIP（--without kext）許可を 1 回行い、再起動後に内蔵解除をワンクリック導入します。", en: "macOS 27.3.1+ CH/A overseas solution: enable half-SIP (--without kext) once in Recovery Mode, restart, then install RegionSpoof in one click.")
+                        : L("国行可改区码！只需先在开机恢复模式放行 1 次第三方扩展，重启回来即可在本软件内一键安装。", ja: "中国本土版でも解除可能です！まずリカバリモードで 1 回だけ拡張を許可し、再起動後にアプリ内でワンクリック導入します。", en: "Mainland China Macs can be unlocked. Allow third-party extensions once in Recovery Mode, restart, then install in one click here."),
                     buttonLabel: L("查看 3 步恢复模式引导", ja: "リカバリ 3 ステップガイドを見る", en: "View 3-Step Recovery Guide"),
                     destination: .builtInRecoveryGuide,
                     canRefreshPCC: false,
@@ -640,9 +654,11 @@ struct LaunchpadState {
             if snapshot.regionClass.isChinaMainland {
                 if snapshot.sip.kextSigningDisabled {
                     return LaunchNextAction(
-                        summary: onQwenOS
-                            ? L("国行 CH/A 在 27.3 默认锁死千问（仅换账号或挂代理切不掉）；恢复模式已放行，一键安装内置区码解锁并重启即可切回 ChatGPT。", ja: "中国本土版 CH/A は 27.3 で既定が Qwen に固定されます。リカバリ許可済みのため、内蔵地域コード解除を導入し再起動すると ChatGPT へ切り替わります。", en: "Mainland China (CH/A) Macs lock Siri to Qwen on 27.3 (changing account or proxy alone won't switch it). Recovery Mode is ready—install the built-in region unlock and restart to restore ChatGPT.")
-                            : L("恢复模式已放行，一键安装内置国行区码解锁并重启即可解锁 Apple 智能与 ChatGPT 扩展。", ja: "リカバリ設定は完了しています。内蔵の地域コード解除を導入して再起動すると ChatGPT 拡張を有効にできます。", en: "Recovery Mode is ready. Install the built-in region unlock and restart to enable Apple Intelligence and the ChatGPT extension."),
+                        summary: snapshot.isQwenBridgeBlockedByOS
+                            ? L("27.3.1+ 半关 SIP 已放行；一键安装内置区码解锁并重启，即可脱离千问轨切回海外版与原生 ChatGPT。", ja: "27.3.1+ の半 SIP 設定済みです。内蔵の地域コード解除を導入し再起動すると Qwen 枠から純正 ChatGPT へ切替わります。", en: "Half-SIP is ready on 27.3.1+. Install built-in RegionSpoof and restart to leave the Qwen track for native ChatGPT.")
+                            : (onQwenOS
+                                ? L("国行 CH/A 在 27.3 默认锁死千问（仅换账号或挂代理切不掉）；恢复模式已放行，一键安装内置区码解锁并重启即可切回 ChatGPT。", ja: "中国本土版 CH/A は 27.3 で既定が Qwen に固定されます。リカバリ許可済みのため、内蔵地域コード解除を導入し再起動すると ChatGPT へ切り替わります。", en: "Mainland China (CH/A) Macs lock Siri to Qwen on 27.3 (changing account or proxy alone won't switch it). Recovery Mode is ready—install the built-in region unlock and restart to restore ChatGPT.")
+                                : L("恢复模式已放行，一键安装内置国行区码解锁并重启即可解锁 Apple 智能与 ChatGPT 扩展。", ja: "リカバリ設定は完了しています。内蔵の地域コード解除を導入して再起動すると ChatGPT 拡張を有効にできます。", en: "Recovery Mode is ready. Install the built-in region unlock and restart to enable Apple Intelligence and the ChatGPT extension.")),
                         buttonLabel: L("一键安装国行区码解锁", ja: "地域コード解除をインストール", en: "Install Region Unlock"),
                         destination: .builtInRegionSpoofInstall,
                         canRefreshPCC: false,
@@ -650,9 +666,11 @@ struct LaunchpadState {
                     )
                 }
                 return LaunchNextAction(
-                    summary: onQwenOS
-                        ? L("国行 CH/A 在 27.3 默认锁死千问；先在恢复模式放行 1 次第三方扩展，回来一键安装区码解锁即可切回 ChatGPT。", ja: "中国本土版 CH/A は 27.3 で既定が Qwen に固定されます。リカバリで 1 回だけ拡張を許可し、再起動後に内蔵解除を導入すると ChatGPT へ戻せます。", en: "Mainland China (CH/A) Macs lock Siri to Qwen on 27.3. Allow third-party extensions once in Recovery Mode, then install the region unlock here to switch back to ChatGPT.")
-                        : L("国行 CH/A 需先解锁硬件区码；在恢复模式放行 1 次第三方扩展，回来一键安装即可启用 ChatGPT 扩展。", ja: "中国本土版 CH/A はハードウェア地域コード解除が必要です。リカバリで 1 回拡張を許可し、再起動後に内蔵解除を導入してください。", en: "Mainland China (CH/A) Macs require a region unlock. Allow third-party extensions once in Recovery Mode, then install the region unlock here."),
+                    summary: snapshot.isQwenBridgeBlockedByOS
+                        ? L("27.3.1+ 免 SIP 桥接已失效；先在恢复模式半关 SIP（--without kext）放行 1 次扩展，回来一键安装即可切回原生 ChatGPT。", ja: "27.3.1+ は SIP 不要ブリッジ不可。リカバリで半 SIP（--without kext）許可を 1 回行い、内蔵解除を導入すると純正 ChatGPT へ切替わります。", en: "Zero-SIP bridge is blocked on 27.3.1+. Enable half-SIP (--without kext) once in Recovery Mode, then install RegionSpoof here to restore native ChatGPT.")
+                        : (onQwenOS
+                            ? L("国行 CH/A 在 27.3 默认锁死千问；先在恢复模式放行 1 次第三方扩展，回来一键安装区码解锁即可切回 ChatGPT。", ja: "中国本土版 CH/A は 27.3 で既定が Qwen に固定されます。リカバリで 1 回だけ拡張を許可し、再起動後に内蔵解除を導入すると ChatGPT へ戻せます。", en: "Mainland China (CH/A) Macs lock Siri to Qwen on 27.3. Allow third-party extensions once in Recovery Mode, then install the region unlock here to switch back to ChatGPT.")
+                            : L("国行 CH/A 需先解锁硬件区码；在恢复模式放行 1 次第三方扩展，回来一键安装即可启用 ChatGPT 扩展。", ja: "中国本土版 CH/A はハードウェア地域コード解除が必要です。リカバリで 1 回拡張を許可し、再起動後に内蔵解除を導入してください。", en: "Mainland China (CH/A) Macs require a region unlock. Allow third-party extensions once in Recovery Mode, then install the region unlock here.")),
                     buttonLabel: L("查看 3 步恢复模式引导", ja: "リカバリ 3 ステップガイドを見る", en: "View 3-Step Recovery Guide"),
                     destination: .builtInRecoveryGuide,
                     canRefreshPCC: false,
@@ -1235,5 +1253,235 @@ enum StarPromptCoordinator {
         }
 
         return (nil, next)
+    }
+}
+
+enum MacOS273InstallerBuilder {
+    static let targetVersion = "27.3"
+    static let targetBuild = "26C62"
+    static let scriptFileName = "download-macos-27.3.command"
+    static let cliCommand = "/usr/sbin/softwareupdate --fetch-full-installer --full-installer-version \(targetVersion) --launch-installer"
+
+    /// Generates an interactive, localized `.command` script that runs Apple's official
+    /// `softwareupdate --fetch-full-installer --full-installer-version 27.3 --launch-installer`
+    /// with pre-flight chip, OS version (anti-downgrade), and free-disk checks.
+    static func buildTerminalCommandScript(language: AppLanguage = AppLanguageManager.current) -> String {
+        let bannerTitle: String
+        let bannerDesc: String
+        let currentOSLabel: String
+        let targetOSLabel: String
+        let intelWarn: String
+        let continuePrompt: String
+        let already273Msg: String
+        let higherOSMsg: String
+        let lowDiskWarn: String
+        let startingMsg: String
+        let runningCmdLabel: String
+        let successTitle: String
+        let successHint: String
+        let autoUpdateWarn: String
+        let failTitle: String
+        let failTip1: String
+        let failTip2: String
+        let failTip3: String
+        let canceledMsg: String
+
+        switch language {
+        case .zhHans:
+            bannerTitle = "Mac解锁助手 · macOS 27.3 (26C62) 官方完整安装器下载"
+            bannerDesc = "调用苹果系统原生 softwareupdate 精准下载 macOS 27.3（约 18 GB），不会跳到 27.3.1。"
+            currentOSLabel = "当前系统"
+            targetOSLabel = "目标版本"
+            intelWarn = "注意：当前为非 Apple Silicon 芯片，Apple 智能与免 SIP 桥接均不支持 Intel Mac。"
+            continuePrompt = "仍要继续下载吗？[y/N]: "
+            already273Msg = "✓ 当前本机已是 macOS 27.3，无需重复下载升级。"
+            higherOSMsg = "✗ 当前系统高于 macOS 27.3，macOS 不支持原位降级，继续运行 27.3 安装器会被系统拒绝。已安全退出。"
+            lowDiskWarn = "注意：系统盘当前剩余空间约 \("${FREE_GB}") GB，18 GB 安装包 + 安装解压建议至少预留 35 GB。"
+            startingMsg = "正在通过苹果官方通道下载 macOS 27.3（期间保持防休眠，下载完成后将自动打开安装器）…"
+            runningCmdLabel = "执行命令"
+            successTitle = "✓ macOS 27.3 (26C62) 官方安装器已下载完成！"
+            successHint = "若安装窗口未自动弹出，请打开「应用程序」双击「安装 macOS 27 Golden Gate」。"
+            autoUpdateWarn = "重要提醒：升级进入 macOS 27.3 后，请立即前往「系统设置 → 通用 → 软件更新 → 自动更新」关闭「安装 macOS 更新」，避免后台自动升至 27.3.1！"
+            failTitle = "✗ 下载未完成（退出码："
+            failTip1 = "1) 若遇网络中断或超时，建议临时关闭代理或切回直连，直接重新运行此脚本重试。"
+            failTip2 = "2) 若提示权限不足，可手动执行：sudo /usr/sbin/softwareupdate --fetch-full-installer --full-installer-version 27.3"
+            failTip3 = "3) 若提示 Update not found，可运行 softwareupdate --list-full-installers 确认苹果目录是否仍提供 27.3。"
+            canceledMsg = "已取消下载。"
+        case .ja:
+            bannerTitle = "Mac解锁助手 · macOS 27.3 (26C62) 公式フルインストーラ取得"
+            bannerDesc = "Apple 純正 softwareupdate で macOS 27.3（約 18 GB）のみ取得します（27.3.1 へ飛びません）。"
+            currentOSLabel = "現在の OS"
+            targetOSLabel = "対象バージョン"
+            intelWarn = "注意：Apple シリコン以外の Mac では Apple Intelligence および SIP 不要ブリッジは非対応です。"
+            continuePrompt = "それでもダウンロードを続行しますか？[y/N]: "
+            already273Msg = "✓ この Mac はすでに macOS 27.3 です。再ダウンロードは不要です。"
+            higherOSMsg = "✗ 現在の OS は macOS 27.3 より新しいため上書きダウングレードできません。安全に終了しました。"
+            lowDiskWarn = "注意：起動ディスクの空き容量が約 \("${FREE_GB}") GB です。18 GB の取得と展開には 35 GB 以上の空きを推奨します。"
+            startingMsg = "Apple 公式チャネルから macOS 27.3 を取得中（スリープ抑止・完了後にインストーラを自動起動）…"
+            runningCmdLabel = "実行コマンド"
+            successTitle = "✓ macOS 27.3 (26C62) 公式インストーラの取得が完了しました！"
+            successHint = "自動で開かない場合は「アプリケーション」内の macOS 27 インストーラを開いてください。"
+            autoUpdateWarn = "重要：macOS 27.3 へ更新後、すぐに「システム設定 → 一般 → ソフトウェアアップデート → 自動アップデート」で「macOS アップデートをインストール」をオフにしてください（27.3.1 への自動更新を防止）。"
+            failTitle = "✗ 取得が完了しませんでした（終了コード："
+            failTip1 = "1) 通信が途切れた場合はプロキシを一時停止または直結にして再実行してください。"
+            failTip2 = "2) 権限エラーの場合は手動で次を実行：sudo /usr/sbin/softwareupdate --fetch-full-installer --full-installer-version 27.3"
+            failTip3 = "3) Update not found の場合は softwareupdate --list-full-installers で 27.3 の提供状況を確認してください。"
+            canceledMsg = "ダウンロードをキャンセルしました。"
+        case .en:
+            bannerTitle = "MacOverseas · Official macOS 27.3 (26C62) Full Installer"
+            bannerDesc = "Uses Apple's built-in softwareupdate to fetch exact macOS 27.3 (~18 GB) without jumping to 27.3.1."
+            currentOSLabel = "Current OS"
+            targetOSLabel = "Target OS"
+            intelWarn = "Warning: Non-Apple Silicon Mac detected. Apple Intelligence and Zero-SIP Qwen Bridge require Apple Silicon."
+            continuePrompt = "Continue downloading anyway? [y/N]: "
+            already273Msg = "✓ This Mac is already running macOS 27.3. No upgrade needed."
+            higherOSMsg = "✗ This Mac is newer than macOS 27.3. macOS does not allow in-place downgrades. Exiting safely."
+            lowDiskWarn = "Warning: Only ~\("${FREE_GB}") GB free on /. At least 35 GB free is recommended for the 18 GB installer and upgrade."
+            startingMsg = "Downloading macOS 27.3 from Apple (keeping Mac awake; installer will launch automatically when finished)..."
+            runningCmdLabel = "Command"
+            successTitle = "✓ Official macOS 27.3 (26C62) installer is ready!"
+            successHint = "If the installer did not open automatically, launch 'Install macOS 27 Golden Gate' from /Applications."
+            autoUpdateWarn = "IMPORTANT: After upgrading to macOS 27.3, immediately open System Settings -> General -> Software Update -> Automatic Updates and turn OFF 'Install macOS updates' to avoid auto-updating to 27.3.1!"
+            failTitle = "✗ Download did not complete (exit code: "
+            failTip1 = "1) If the network stalled, temporarily disable your proxy or switch to direct internet and rerun this script."
+            failTip2 = "2) If permissions failed, run: sudo /usr/sbin/softwareupdate --fetch-full-installer --full-installer-version 27.3"
+            failTip3 = "3) If 'Update not found' appears, run softwareupdate --list-full-installers to check whether Apple still lists 27.3."
+            canceledMsg = "Download canceled."
+        }
+
+        let closeParen = (language == .en) ? ")" : "）"
+
+        return """
+        #!/bin/bash
+        set -u
+
+        CURRENT_VER="$(/usr/bin/sw_vers -productVersion 2>/dev/null || echo "")"
+        CURRENT_BUILD="$(/usr/bin/sw_vers -buildVersion 2>/dev/null || echo "")"
+        ARCH="$(/usr/bin/uname -m 2>/dev/null || echo "")"
+
+        echo "============================================================"
+        echo "  \(bannerTitle)"
+        echo "============================================================"
+        echo "\(bannerDesc)"
+        echo "\(currentOSLabel): macOS ${CURRENT_VER:-unknown} (${CURRENT_BUILD:-unknown}) [$ARCH]"
+        echo "\(targetOSLabel): macOS \(targetVersion) (\(targetBuild))"
+        echo ""
+
+        IFS='.' read -r MAJOR MINOR PATCH <<< "${CURRENT_VER:-0.0.0}"
+        MAJOR="${MAJOR:-0}"; MINOR="${MINOR:-0}"; PATCH="${PATCH:-0}"
+        case "$MAJOR" in ''|*[!0-9]*) MAJOR=0 ;; esac
+        case "$MINOR" in ''|*[!0-9]*) MINOR=0 ;; esac
+        case "$PATCH" in ''|*[!0-9]*) PATCH=0 ;; esac
+
+        if [ "$MAJOR" -eq 27 ] && [ "$MINOR" -eq 3 ] && [ "$PATCH" -eq 0 ]; then
+          echo "\(already273Msg)"
+          exit 0
+        fi
+
+        if [ "$MAJOR" -gt 27 ] || { [ "$MAJOR" -eq 27 ] && [ "$MINOR" -gt 3 ]; } || { [ "$MAJOR" -eq 27 ] && [ "$MINOR" -eq 3 ] && [ "$PATCH" -ge 1 ]; }; then
+          echo "\(higherOSMsg)"
+          exit 1
+        fi
+
+        if [ "$ARCH" != "arm64" ]; then
+          echo "\(intelWarn)"
+          read -r -p "\(continuePrompt)" REPLY || REPLY=""
+          case "$REPLY" in
+            [yY]|[yY][eE][sS]) ;;
+            *) echo "\(canceledMsg)"; exit 0 ;;
+          esac
+          echo ""
+        fi
+
+        FREE_GB="$(/bin/df -k / 2>/dev/null | /usr/bin/awk 'NR==2 {print int($4 / 1048576)}')"
+        FREE_GB="${FREE_GB:-0}"
+        if [ "$FREE_GB" -gt 0 ] && [ "$FREE_GB" -lt 35 ]; then
+          echo "\(lowDiskWarn)"
+          read -r -p "\(continuePrompt)" REPLY || REPLY=""
+          case "$REPLY" in
+            [yY]|[yY][eE][sS]) ;;
+            *) echo "\(canceledMsg)"; exit 0 ;;
+          esac
+          echo ""
+        fi
+
+        echo "\(startingMsg)"
+        echo "\(runningCmdLabel): /usr/bin/caffeinate -i \(cliCommand)"
+        echo ""
+
+        /usr/bin/caffeinate -i \(cliCommand)
+        STATUS=$?
+        echo ""
+
+        if [ "$STATUS" -eq 0 ]; then
+          echo "============================================================"
+          echo "  \(successTitle)"
+          echo "============================================================"
+          echo "\(successHint)"
+          echo ""
+          echo ">>> \(autoUpdateWarn)"
+          echo ""
+          exit 0
+        else
+          echo "\(failTitle)${STATUS}\(closeParen)"
+          echo "\(failTip1)"
+          echo "\(failTip2)"
+          echo "\(failTip3)"
+          echo ""
+          exit "$STATUS"
+        fi
+        """
+    }
+
+    enum ScriptWriteError: Error {
+        case unsafeDirectory
+        case ioFailed
+    }
+
+    /// Atomically writes an owner-only executable (0700) `.command` script without following symlinks.
+    static func writeCommandScript(
+        to directory: URL? = nil,
+        language: AppLanguage = AppLanguageManager.current
+    ) throws -> URL {
+        let baseURL = directory ?? URL(fileURLWithPath: (NSHomeDirectory() as NSString).appendingPathComponent("Library/Caches/MacOverseas"))
+        let basePath = baseURL.path
+        let fm = FileManager.default
+        try fm.createDirectory(atPath: basePath, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var st = stat()
+        guard lstat(basePath, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else {
+            throw ScriptWriteError.unsafeDirectory
+        }
+        _ = chmod(basePath, 0o700)
+
+        let targetURL = baseURL.appendingPathComponent(scriptFileName)
+        let tmpPath = (basePath as NSString).appendingPathComponent(".\(scriptFileName)-\(UUID().uuidString).tmp")
+        let data = Data(buildTerminalCommandScript(language: language).utf8)
+
+        let fd = open(tmpPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o700)
+        guard fd >= 0 else { throw ScriptWriteError.ioFailed }
+        var ok = false
+        data.withUnsafeBytes { rawBuf in
+            guard let basePtr = rawBuf.baseAddress else { ok = true; return }
+            var written = 0
+            while written < rawBuf.count {
+                let n = Darwin.write(fd, basePtr.advanced(by: written), rawBuf.count - written)
+                if n < 0 {
+                    if errno == EINTR { continue }
+                    return
+                }
+                written += n
+            }
+            ok = true
+        }
+        _ = fchmod(fd, 0o700)
+        _ = fsync(fd)
+        _ = close(fd)
+
+        guard ok, rename(tmpPath, targetURL.path) == 0 else {
+            _ = unlink(tmpPath)
+            throw ScriptWriteError.ioFailed
+        }
+        _ = chmod(targetURL.path, 0o700)
+        return targetURL
     }
 }

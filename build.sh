@@ -153,8 +153,6 @@ cp "$ROOT/Resources/qr-qq-channel.png" "$STAGE_APP/Contents/Resources/qr-qq-chan
 cp "$ROOT/Resources/qr-wechat-mp.jpg" "$STAGE_APP/Contents/Resources/qr-wechat-mp.jpg"
 cp "$ROOT/Resources/icon-multi-ai-bridge.png" "$STAGE_APP/Contents/Resources/icon-multi-ai-bridge.png"
 cp "$ROOT/Resources/author-avatar.jpg" "$STAGE_APP/Contents/Resources/author-avatar.jpg"
-cp "$ROOT/Resources/chuupi-avatar.png" "$STAGE_APP/Contents/Resources/chuupi-avatar.png"
-cp "$ROOT/Resources/icon-studio-yushu.png" "$STAGE_APP/Contents/Resources/icon-studio-yushu.png"
 cp "$ROOT/Resources/icon-social-wechat.png" "$STAGE_APP/Contents/Resources/icon-social-wechat.png"
 cp "$ROOT/Resources/icon-social-bilibili.png" "$STAGE_APP/Contents/Resources/icon-social-bilibili.png"
 cp "$ROOT/Resources/icon-social-x.png" "$STAGE_APP/Contents/Resources/icon-social-x.png"

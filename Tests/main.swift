@@ -81,6 +81,7 @@ func makeSnapshot(
     osVersionString: String = "Version 27.2.1",
     kextDisabled: Bool = false,
     hasSpoofKext: Bool = false,
+    regionSpoofAuxKCResidual: Bool = false,
     amfiBypass: Bool = false,
     macGPS: MacGPSInstallInfo? = MacGPSInstallInfo(path: "/Applications/Mac位置修改.app", version: "1.4.0-beta.8", supportsDeepLink: true, syncCountryEnabled: true, lastOperationAction: "applied"),
     primaryLanguage: String = "en-US",
@@ -117,6 +118,7 @@ func makeSnapshot(
         regionClass: region,
         sip: SIPStatusInfo(rawSummary: kextDisabled ? "Custom" : "Enabled", isEnabled: !kextDisabled, isCustom: kextDisabled, kextSigningDisabled: kextDisabled),
         hasRegionSpoofKext: hasSpoofKext,
+        regionSpoofAuxKCResidual: regionSpoofAuxKCResidual,
         amfiBypassDetected: amfiBypass,
         macGPS: macGPS,
         detectedProxyClient: .clashYAML,
@@ -1654,7 +1656,9 @@ test("Issue #35: macOS 27.3.1+ Anvil System Root TLS policy blocks Zero-SIP Qwen
         expect(uninstalled.isQwenBridgeBlockedByOS, "\(blockedVer) must set isQwenBridgeBlockedByOS")
         expect(!uninstalled.isEligibleForQwenBridgeUI, "\(blockedVer) uninstalled CH/A must not promote QwenBridge setup UI")
         let evUninstalled = ScenarioEvaluator.evaluate(.chatgptExtension, snapshot: uninstalled, probesLoading: false)
-        expect(evUninstalled.summary.contains("27.3.1+"), "\(blockedVer) ChatGPT summary must note 27.3.1+ block")
+        expect(evUninstalled.summary.contains("27.3.1+") && evUninstalled.summary.contains("--without kext"), "\(blockedVer) ChatGPT summary must note 27.3.1+ block and half-SIP (--without kext) solution")
+        expect(evUninstalled.steps.first?.instructions.contains(where: { $0.contains("--without kext") }) == true, "\(blockedVer) ChatGPT step0 instructions must expose half-SIP (--without kext) solution")
+        expect(evUninstalled.steps.first?.instructions.contains(where: { $0.contains("单纯关 SIP") || $0.contains("disabling SIP alone") }) == true, "\(blockedVer) ChatGPT step0 instructions must clarify disabling SIP alone won't restore bridge")
         let diagUninstalled = CompanionPromptGenerator.diagnosticReport(snapshot: uninstalled, appVersion: "1.3.5")
         expect(diagUninstalled.contains("OSBlocked=27.3.1+(AnvilSystemRoot)"), "\(blockedVer) diagnostic report must tag OSBlocked=27.3.1+(AnvilSystemRoot)")
         let aiPrompt = CompanionPromptGenerator.aiDoItAllPrompt(snapshot: uninstalled, focusScenario: .appleIntelligence, manualDoneIDs: [], appVersion: "1.3.5")
@@ -1668,6 +1672,41 @@ test("Issue #35: macOS 27.3.1+ Anvil System Root TLS policy blocks Zero-SIP Qwen
         let diagInstalled = CompanionPromptGenerator.diagnosticReport(snapshot: installed, appVersion: "1.3.5")
         expect(diagInstalled.contains("OSBlocked=27.3.1+(AnvilSystemRoot)"), "\(blockedVer) installed diagnostic report must tag OSBlocked")
     }
+}
+
+test("Issue #37: Apple Silicon AuxKC residual RegionSpoof stays spoofedByKext (not nativeOverseas) and flags recovery warning") {
+    let residual = CompanionParsers.evaluateRegionSpoofPresence(kextBundleExistsOnDisk: false, kextLoadedInKernel: true)
+    expect(residual.hasRegionSpoofKext && residual.isAuxKCResidual, "deleted kext still loaded in kernel must be flagged as active + AuxKC residual")
+    let classified = CompanionParsers.classifyRegionInfo("LL/A", hasRegionSpoofKext: residual.hasRegionSpoofKext)
+    expect(classified == .spoofedByKext(code: "LL/A"), "AuxKC residual LL/A must classify as spoofedByKext, never nativeOverseas")
+    expect(classified.shortBadge == "已伪装 LL/A", "AuxKC residual badge must show 已伪装 LL/A instead of 外版 LL/A")
+
+    let onDiskLoaded = CompanionParsers.evaluateRegionSpoofPresence(kextBundleExistsOnDisk: true, kextLoadedInKernel: true)
+    expect(onDiskLoaded.hasRegionSpoofKext && !onDiskLoaded.isAuxKCResidual, "normal installed kext is active and not AuxKC residual")
+    let onDiskPending = CompanionParsers.evaluateRegionSpoofPresence(kextBundleExistsOnDisk: true, kextLoadedInKernel: false)
+    expect(onDiskPending.hasRegionSpoofKext && !onDiskPending.isAuxKCResidual, "pending-reboot kext on disk is active and not AuxKC residual")
+    let cleanRemoved = CompanionParsers.evaluateRegionSpoofPresence(kextBundleExistsOnDisk: false, kextLoadedInKernel: false)
+    expect(!cleanRemoved.hasRegionSpoofKext && !cleanRemoved.isAuxKCResidual, "fully removed kext is inactive and not residual")
+    expect(CompanionParsers.classifyRegionInfo("LL/A", hasRegionSpoofKext: cleanRemoved.hasRegionSpoofKext) == .nativeOverseas(code: "LL/A"), "real LL/A Mac without kext remains nativeOverseas")
+
+    expect(LocalSystemInspector.isRegionSpoofKextLoadedInKernel(loadedKextIdentifiers: ["com.local.RegionSpoof"]), "loaded kext identifier check must detect com.local.RegionSpoof")
+    expect(!LocalSystemInspector.isRegionSpoofKextLoadedInKernel(loadedKextIdentifiers: ["com.apple.driver.AppleARMPlatform"]), "unrelated kext identifiers must not trigger RegionSpoof")
+    _ = LocalSystemInspector.isRegionSpoofKextLoadedInKernel()
+
+    let residualSnap = makeSnapshot(
+        region: classified,
+        hasSpoofKext: true,
+        regionSpoofAuxKCResidual: true,
+        countrydLocked: false
+    )
+    let devEval = ScenarioEvaluator.evaluate(.devAndSafety, snapshot: residualSnap, probesLoading: false)
+    let kextCheck = devEval.checks.first { $0.title.contains("RegionSpoof.kext") }
+    expect(kextCheck?.status == .warning && (kextCheck?.value.contains("AuxKC") == true) && (kextCheck?.value.contains("kmutil rebuild") == true), "devAndSafety must flag AuxKC residual as warning with kmutil rebuild hint")
+    let diagResidual = CompanionPromptGenerator.diagnosticReport(snapshot: residualSnap, appVersion: "1.4.4")
+    expect(diagResidual.contains("RegionSpoof.kext=true (AuxKCResidual=true)"), "diagnostic report must surface AuxKCResidual=true when active")
+    let cleanSnap = makeSnapshot(region: .nativeOverseas(code: "LL/A"), hasSpoofKext: false, regionSpoofAuxKCResidual: false)
+    let diagClean = CompanionPromptGenerator.diagnosticReport(snapshot: cleanSnap, appVersion: "1.4.4")
+    expect(!diagClean.contains("AuxKCResidual"), "clean Mac diagnostic report must omit AuxKCResidual")
 }
 
 print("\(passed) CompanionCore & Swift<->JS parity tests passed.")

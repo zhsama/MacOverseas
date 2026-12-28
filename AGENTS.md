@@ -139,4 +139,9 @@ SKIP_DMG_LAYOUT=1 bash Tools/package.sh /tmp/MacOverseas-pkg-verify
 
 ### 已升规永久门禁（Auto-Promoted Rules）
 
-> 目前暂无触发 3 次复发的升规条目；候选观察条目见 [`.agent/LESSONS.md`](.agent/LESSONS.md)。
+- **`P-001`（源自 `L-002` · 3 次复发升规：`2026-12-16` / `2026-12-18` / `2026-12-24`）— 首页顶栏胶囊自适应布局与多 Locale 零截断硬门禁**：
+  1. **严禁顶栏胶囊写死跨语言固定像素宽度**：凡增删或改动首页顶栏胶囊数量、图标或文案，必须通过按当前语言实时测量字体与 SF Symbol 宽度的自适应布局（`layoutTopbarPills()`，含纯净度各状态最宽候选文案防抖动）分配宽度，同时核验主窗体最小宽度（`700×396`）与老用户已持久化 `window frame` 的启动尺寸迁移。
+  2. **三语 + 多系统 Locale 严格零截断验收**：必须在 `Tests/LaunchpadTests.swift` 覆盖中/日/英三语全部顶栏胶囊及纯净度最宽候选文案的严格零截断断言（`textW <= availW`，不留正容差），并在 `zh-Hans` / `en` / `ja` 系统 Locale 字体回退下交叉验证通过，杜绝中文开发机绿灯而英文 `macos-26` CI 截断。
+  3. **`-O` 友好诊断断言**：`Tests/LaunchpadTests.swift` 须保持打印 `file:line` 与失败原因的诊断式 `precondition`，禁止在 `-O` CI 构建中因标准库 `precondition` 静默触发 `SIGTRAP (exit 133)` 掩盖具体断言失败点。
+
+> 其余候选观察条目见 [`.agent/LESSONS.md`](.agent/LESSONS.md)。
