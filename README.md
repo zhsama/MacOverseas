@@ -3,15 +3,17 @@
 <p>
   <a href="https://shop.xiaoyu.ing/?utm_source=github&amp;utm_medium=readme_top&amp;utm_campaign=macoverseas&amp;utm_content=zh"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/shop.svg#dark" /><img
-    src="assets/studio/shop.svg" width="24%" height="76" alt="宇数小店 · AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
+    src="assets/studio/shop.svg" width="20%" height="76" alt="宇数小店 · AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/wechat.svg#dark" /><img
-    src="assets/studio/wechat.svg" width="19%" height="76" alt="公众号 · 小宇黑科技，查看二维码" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
+    src="assets/studio/wechat.svg" width="16%" height="76" alt="公众号 · 小宇黑科技，查看二维码" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/bilibili.svg#dark" /><img
-    src="assets/studio/bilibili.svg" width="19%" height="76" alt="B 站 · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
+    src="assets/studio/bilibili.svg" width="16%" height="76" alt="B 站 · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/x.svg#dark" /><img
-    src="assets/studio/x.svg" width="19%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://github.com/yushu-ing/.github/blob/main/profile/QQ.md"><picture><source
+    src="assets/studio/x.svg" width="16%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://github.com/yushu-ing/.github/blob/main/profile/QQ.md"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/qq.svg#dark" /><img
-    src="assets/studio/qq.svg" width="19%" height="76" alt="QQ · 复制号码或加入频道" /></picture></a>
+    src="assets/studio/qq.svg" width="16%" height="76" alt="QQ · 复制号码或加入频道" /></picture></a><a href="https://t.me/xiaoyu_tech"><picture><source
+    media="(prefers-color-scheme: dark)" srcset="assets/studio/telegram.svg#dark" /><img
+    src="assets/studio/telegram.svg" width="16%" height="76" alt="TG · @xiaoyu_tech" /></picture></a>
 </p>
 
 <img src="assets/icon.png" alt="Mac解锁助手 (MacOverseas) — macOS Apple Ecosystem Unlock App Icon" width="96" />
@@ -269,7 +271,7 @@ shasum -a 256 MacOverseas-1.4.8-macOS-Universal.dmg
 
 ## 问题反馈与交流
 
-使用中遇到问题或想交流折腾心得，**优先推荐通过 QQ 频道反馈**（方便贴图排查、响应最快），也可以通过微信公众号、X（Twitter）或直接提交 GitHub Issue 联系小宇：
+使用中遇到问题或想交流折腾心得，**优先推荐通过 QQ 频道反馈**（方便贴图排查、响应最快），也可以通过微信公众号、X（Twitter）、Telegram 频道或直接提交 GitHub Issue 联系小宇：
 
 <table>
   <tr>
@@ -286,8 +288,9 @@ shasum -a 256 MacOverseas-1.4.8-macOS-Universal.dmg
     <td align="center" width="34%">
       <b>在线直达渠道</b><br /><br />
       <a href="https://x.com/xiaoyuboi"><img src="https://img.shields.io/badge/Follow-@xiaoyuboi-111827?style=for-the-badge&logo=x&logoColor=white" alt="X @xiaoyuboi" /></a><br /><br />
+      <a href="https://t.me/xiaoyu_tech"><img src="https://img.shields.io/badge/TG-@xiaoyu__tech-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram @xiaoyu_tech" /></a><br /><br />
       <a href="https://github.com/yushu-ing/MacOverseas/issues"><img src="https://img.shields.io/badge/GitHub-提交%20Issue-2563EB?style=for-the-badge&logo=github&logoColor=white" alt="提交 GitHub Issue" /></a><br /><br />
-      <sub>动态 / 私信交流 · Bug 与需求追踪</sub>
+      <sub>动态 / 频道资源 · Bug 追踪</sub>
     </td>
   </tr>
 </table>

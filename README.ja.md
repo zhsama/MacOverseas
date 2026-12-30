@@ -3,15 +3,17 @@
 <p>
   <a href="https://shop.xiaoyu.ing/?utm_source=github&amp;utm_medium=readme_top&amp;utm_campaign=macoverseas&amp;utm_content=ja"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/shop.svg#dark" /><img
-    src="assets/studio/shop.svg" width="24%" height="76" alt="宇数小店（Yushu ショップ）· AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
+    src="assets/studio/shop.svg" width="20%" height="76" alt="宇数小店（Yushu ショップ）· AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/wechat.svg#dark" /><img
-    src="assets/studio/wechat.svg" width="19%" height="76" alt="WeChat · 小宇黑科技の QR コード" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
+    src="assets/studio/wechat.svg" width="16%" height="76" alt="WeChat · 小宇黑科技の QR コード" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/bilibili.svg#dark" /><img
-    src="assets/studio/bilibili.svg" width="19%" height="76" alt="Bilibili · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
+    src="assets/studio/bilibili.svg" width="16%" height="76" alt="Bilibili · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/x.svg#dark" /><img
-    src="assets/studio/x.svg" width="19%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://github.com/yushu-ing/.github/blob/main/profile/QQ.md"><picture><source
+    src="assets/studio/x.svg" width="16%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://github.com/yushu-ing/.github/blob/main/profile/QQ.md"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/qq.svg#dark" /><img
-    src="assets/studio/qq.svg" width="19%" height="76" alt="QQ · 番号をコピー、またはチャンネルに参加" /></picture></a>
+    src="assets/studio/qq.svg" width="16%" height="76" alt="QQ · 番号をコピー、またはチャンネルに参加" /></picture></a><a href="https://t.me/xiaoyu_tech"><picture><source
+    media="(prefers-color-scheme: dark)" srcset="assets/studio/telegram.svg#dark" /><img
+    src="assets/studio/telegram.svg" width="16%" height="76" alt="Telegram · @xiaoyu_tech" /></picture></a>
 </p>
 
 <img src="assets/icon.png" alt="MacOverseas アプリアイコン" width="96" />
@@ -258,15 +260,16 @@ shasum -a 256 MacOverseas-1.4.8-macOS-Universal.dmg
 
 ## フィードバック・お問い合わせ
 
-不具合の報告や誤検知のフィードバックは **GitHub Issue**（再現手順や匿名化診断レポートの添付に最適）または **X（`@xiaoyuboi`）**、QQ チャンネル、WeChat 公式アカウントからお気軽にご連絡ください：
+不具合の報告や誤検知のフィードバックは **GitHub Issue**（再現手順や匿名化診断レポートの添付に最適）、**Telegram（`@xiaoyu_tech`）**、**X（`@xiaoyuboi`）**、QQ チャンネル、WeChat 公式アカウントからお気軽にご連絡ください：
 
 <table>
   <tr>
     <td align="center" width="34%">
       <b>オンライン窓口（推奨）</b><br /><br />
       <a href="https://github.com/yushu-ing/MacOverseas/issues"><img src="https://img.shields.io/badge/GitHub-Issue%20%E3%82%92%E6%8A%95%E7%A8%BF-2563EB?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Issue を投稿" /></a><br /><br />
+      <a href="https://t.me/xiaoyu_tech"><img src="https://img.shields.io/badge/TG-@xiaoyu__tech-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram @xiaoyu_tech" /></a><br /><br />
       <a href="https://x.com/xiaoyuboi"><img src="https://img.shields.io/badge/Follow-@xiaoyuboi-111827?style=for-the-badge&logo=x&logoColor=white" alt="X @xiaoyuboi" /></a><br /><br />
-      <sub>バグ報告・要望追跡・最新情報</sub>
+      <sub>バグ報告・最新情報・配布窓口</sub>
     </td>
     <td align="center" width="33%">
       <img src="assets/qr-qq-channel.png" alt="QQ チャンネル QR：小宇黑科技" width="148" /><br />
