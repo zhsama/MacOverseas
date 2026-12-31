@@ -1,0 +1,101 @@
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" width="540" height="44" viewBox="0 0 540 44" role="img" aria-label="2027 謹賀新年 · Happy New Year · 素敵な一年になりますように">
+  <defs>
+    <linearGradient id="bg-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fff4f5"/>
+      <stop offset="50%" stop-color="#fffbf7"/>
+      <stop offset="100%" stop-color="#fff7e8"/>
+    </linearGradient>
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#2c151c"/>
+      <stop offset="50%" stop-color="#22181c"/>
+      <stop offset="100%" stop-color="#2b1f14"/>
+    </linearGradient>
+    <linearGradient id="border-light" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#f2b8c3"/>
+      <stop offset="50%" stop-color="#f3c8a6"/>
+      <stop offset="100%" stop-color="#f2cb88"/>
+    </linearGradient>
+    <linearGradient id="border-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8b3549"/>
+      <stop offset="50%" stop-color="#7c4d3a"/>
+      <stop offset="100%" stop-color="#946b2c"/>
+    </linearGradient>
+    <radialGradient id="lantern-grad" cx="38%" cy="35%" r="68%">
+      <stop offset="0%" stop-color="#ff6b7f"/>
+      <stop offset="55%" stop-color="#e11d48"/>
+      <stop offset="100%" stop-color="#a80f30"/>
+    </radialGradient>
+  </defs>
+  <style>
+    .pill { fill: url(#bg-light); stroke: url(#border-light); stroke-width: 1.1; }
+    .title { fill: #be123c; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "SF Pro Text", sans-serif; font-size: 12.5px; font-weight: 700; }
+    .sub { fill: #334155; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "SF Pro Text", sans-serif; font-size: 12px; font-weight: 500; }
+    .dot { fill: #94a3b8; }
+    .gold-fill { fill: #eab308; }
+    .gold-cap { fill: #d97706; }
+    .gold-rib { stroke: #fde047; opacity: 0.65; }
+    .gold-stroke { stroke: #d97706; }
+    .crimson-stroke { stroke: #e11d48; }
+    .crimson-fill { fill: #e11d48; }
+    .spark { fill: #eab308; }
+    :target .pill { fill: url(#bg-dark); stroke: url(#border-dark); }
+    :target .title { fill: #fda4af; }
+    :target .sub { fill: #e5e7eb; }
+    :target .dot { fill: #64748b; }
+    :target .gold-fill { fill: #fcd34d; }
+    :target .gold-cap { fill: #f59e0b; }
+    :target .gold-rib { stroke: #fef08a; opacity: 0.72; }
+    :target .gold-stroke { stroke: #fbbf24; }
+    :target .crimson-stroke { stroke: #fb7185; }
+    :target .crimson-fill { fill: #fb7185; }
+    :target .spark { fill: #fcd34d; }
+  </style>
+  <rect class="pill" x="1" y="2" width="538" height="40" rx="20"/>
+  <g transform="translate(26, 21)">
+    <line class="gold-stroke" x1="0" y1="-12" x2="0" y2="-9" stroke-width="1.2" stroke-linecap="round"/>
+    <rect class="gold-cap" x="-3.4" y="-9.2" width="6.8" height="2.2" rx="1"/>
+    <ellipse cx="0" cy="-0.4" rx="7.0" ry="7.4" fill="url(#lantern-grad)"/>
+    <path class="gold-rib" d="M-2.4,-7.3 Q-4.4,-0.4 -2.4,6.5" fill="none" stroke-width="0.8"/>
+    <path class="gold-rib" d="M2.4,-7.3 Q4.4,-0.4 2.4,6.5" fill="none" stroke-width="0.8"/>
+    <ellipse cx="-2.4" cy="-3.2" rx="1.6" ry="2.2" fill="#ffffff" opacity="0.24"/>
+    <rect class="gold-cap" x="-3.0" y="6.6" width="6.0" height="2.1" rx="0.9"/>
+    <circle class="gold-fill" cx="0" cy="9.7" r="1.15"/>
+    <line class="gold-stroke" x1="0" y1="10.4" x2="0" y2="14.2" stroke-width="1.2" stroke-linecap="round"/>
+    <line class="crimson-stroke" x1="-1.3" y1="10.6" x2="-1.8" y2="13.6" stroke-width="0.9" stroke-linecap="round"/>
+    <line class="crimson-stroke" x1="1.3" y1="10.6" x2="1.8" y2="13.6" stroke-width="0.9" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(48, 22)">
+    <path class="spark" d="M0,-5.0 Q0.75,-0.75 5.0,0 Q0.75,0.75 0,5.0 Q-0.75,0.75 -5.0,0 Q-0.75,-0.75 0,-5.0 Z"/>
+    <circle class="gold-fill" cx="5.2" cy="-4.6" r="1.0" opacity="0.72"/>
+  </g>
+  <text x="270" y="26.5" text-anchor="middle">
+    <tspan class="title">2027 謹賀新年</tspan><tspan class="dot"> · </tspan><tspan class="sub">Happy New Year</tspan><tspan class="dot"> · </tspan><tspan class="sub">素敵な一年になりますように</tspan>
+  </text>
+  <g transform="translate(491, 22)">
+    <path class="spark" d="M0,-5.0 Q0.75,-0.75 5.0,0 Q0.75,0.75 0,5.0 Q-0.75,0.75 -5.0,0 Q-0.75,-0.75 0,-5.0 Z"/>
+    <circle class="gold-fill" cx="-5.2" cy="-4.6" r="1.0" opacity="0.72"/>
+  </g>
+  <g transform="translate(514, 22)" stroke-linecap="round">
+    <g class="gold-stroke" stroke-width="1.25">
+      <line x1="0" y1="-3.0" x2="0" y2="-9.6"/>
+      <line x1="0" y1="3.0" x2="0" y2="9.6"/>
+      <line x1="-3.0" y1="0" x2="-9.6" y2="0"/>
+      <line x1="3.0" y1="0" x2="9.6" y2="0"/>
+    </g>
+    <g class="crimson-stroke" stroke-width="1.15">
+      <line x1="-2.4" y1="-2.4" x2="-6.8" y2="-6.8"/>
+      <line x1="2.4" y1="-2.4" x2="6.8" y2="-6.8"/>
+      <line x1="-2.4" y1="2.4" x2="-6.8" y2="6.8"/>
+      <line x1="2.4" y1="2.4" x2="6.8" y2="6.8"/>
+    </g>
+    <circle class="gold-fill" cx="0" cy="0" r="1.7"/>
+    <circle class="gold-fill" cx="0" cy="-11.3" r="1.05"/>
+    <circle class="gold-fill" cx="0" cy="11.3" r="1.05"/>
+    <circle class="gold-fill" cx="-11.3" cy="0" r="1.05"/>
+    <circle class="gold-fill" cx="11.3" cy="0" r="1.05"/>
+    <circle class="crimson-fill" cx="-8.2" cy="-8.2" r="0.95"/>
+    <circle class="crimson-fill" cx="8.2" cy="-8.2" r="0.95"/>
+    <circle class="crimson-fill" cx="-8.2" cy="8.2" r="0.95"/>
+    <circle class="crimson-fill" cx="8.2" cy="8.2" r="0.95"/>
+  </g>
+</svg>

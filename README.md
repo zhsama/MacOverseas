@@ -3,17 +3,15 @@
 <p>
   <a href="https://shop.xiaoyu.ing/?utm_source=github&amp;utm_medium=readme_top&amp;utm_campaign=macoverseas&amp;utm_content=zh"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/shop.svg#dark" /><img
-    src="assets/studio/shop.svg" width="20%" height="76" alt="宇数小店 · AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
+    src="assets/studio/shop.svg" width="24%" height="76" alt="宇数小店 · AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/wechat.svg#dark" /><img
-    src="assets/studio/wechat.svg" width="16%" height="76" alt="公众号 · 小宇黑科技，查看二维码" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
+    src="assets/studio/wechat.svg" width="19%" height="76" alt="公众号 · 小宇黑科技，查看二维码" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/bilibili.svg#dark" /><img
-    src="assets/studio/bilibili.svg" width="16%" height="76" alt="B 站 · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
+    src="assets/studio/bilibili.svg" width="19%" height="76" alt="B 站 · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/x.svg#dark" /><img
-    src="assets/studio/x.svg" width="16%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://github.com/yushu-ing/.github/blob/main/profile/QQ.md"><picture><source
-    media="(prefers-color-scheme: dark)" srcset="assets/studio/qq.svg#dark" /><img
-    src="assets/studio/qq.svg" width="16%" height="76" alt="QQ · 复制号码或加入频道" /></picture></a><a href="https://t.me/xiaoyu_tech"><picture><source
+    src="assets/studio/x.svg" width="19%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://t.me/xiaoyu_tech"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/telegram.svg#dark" /><img
-    src="assets/studio/telegram.svg" width="16%" height="76" alt="TG · @xiaoyu_tech" /></picture></a>
+    src="assets/studio/telegram.svg" width="19%" height="76" alt="TG · @xiaoyu_tech" /></picture></a>
 </p>
 
 <img src="assets/icon.png" alt="Mac解锁助手 (MacOverseas) — macOS Apple Ecosystem Unlock App Icon" width="96" />
@@ -41,8 +39,8 @@
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/holiday-christmas.svg#dark" />
-    <img src="assets/holiday-christmas.svg" alt="圣诞快乐 · Merry Christmas 2026 · 祝你和你的 Mac 假期愉快" width="520" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/holiday-newyear-2027.svg#dark" />
+    <img src="assets/holiday-newyear-2027.svg" alt="2027 新年快乐 · Happy New Year · 祝你和你的 Mac 万事顺意" width="520" />
   </picture>
 </p>
 

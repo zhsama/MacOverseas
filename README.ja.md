@@ -3,17 +3,15 @@
 <p>
   <a href="https://shop.xiaoyu.ing/?utm_source=github&amp;utm_medium=readme_top&amp;utm_campaign=macoverseas&amp;utm_content=ja"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/shop.svg#dark" /><img
-    src="assets/studio/shop.svg" width="20%" height="76" alt="宇数小店（Yushu ショップ）· AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
+    src="assets/studio/shop.svg" width="24%" height="76" alt="宇数小店（Yushu ショップ）· AI 订阅 · 社群" /></picture></a><a href="assets/qr-wechat.png"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/wechat.svg#dark" /><img
-    src="assets/studio/wechat.svg" width="16%" height="76" alt="WeChat · 小宇黑科技の QR コード" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
+    src="assets/studio/wechat.svg" width="19%" height="76" alt="WeChat · 小宇黑科技の QR コード" /></picture></a><a href="https://space.bilibili.com/82363089"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/bilibili.svg#dark" /><img
-    src="assets/studio/bilibili.svg" width="16%" height="76" alt="Bilibili · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
+    src="assets/studio/bilibili.svg" width="19%" height="76" alt="Bilibili · 小宇Boi" /></picture></a><a href="https://x.com/xiaoyuboi"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/x.svg#dark" /><img
-    src="assets/studio/x.svg" width="16%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://github.com/yushu-ing/.github/blob/main/profile/QQ.md"><picture><source
-    media="(prefers-color-scheme: dark)" srcset="assets/studio/qq.svg#dark" /><img
-    src="assets/studio/qq.svg" width="16%" height="76" alt="QQ · 番号をコピー、またはチャンネルに参加" /></picture></a><a href="https://t.me/xiaoyu_tech"><picture><source
+    src="assets/studio/x.svg" width="19%" height="76" alt="X · @xiaoyuboi" /></picture></a><a href="https://t.me/xiaoyu_tech"><picture><source
     media="(prefers-color-scheme: dark)" srcset="assets/studio/telegram.svg#dark" /><img
-    src="assets/studio/telegram.svg" width="16%" height="76" alt="Telegram · @xiaoyu_tech" /></picture></a>
+    src="assets/studio/telegram.svg" width="19%" height="76" alt="Telegram · @xiaoyu_tech" /></picture></a>
 </p>
 
 <img src="assets/icon.png" alt="MacOverseas アプリアイコン" width="96" />
@@ -41,8 +39,8 @@
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/holiday-christmas-ja.svg#dark" />
-    <img src="assets/holiday-christmas-ja.svg" alt="メリークリスマス · Merry Christmas 2026 · 素敵なホリデーを" width="520" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/holiday-newyear-2027-ja.svg#dark" />
+    <img src="assets/holiday-newyear-2027-ja.svg" alt="2027 謹賀新年 · Happy New Year · 素敵な一年になりますように" width="520" />
   </picture>
 </p>
 

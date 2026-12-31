@@ -2,6 +2,28 @@
 
 All notable changes to **Mac解锁助手（MacOverseas）** are documented in this file.
 
+## [Unreleased]
+### 更新内容
+- **精简三语 README 顶部工作室联系卡片栏（6 卡 → 5 卡），移除拥挤的 QQ 顶部入口并保留底部 QQ 频道反馈区**：
+  - 从 `README.md`、`README.ja.md`、`README.en.md` 顶部联排卡片移除 `QQ` 卡片，宽度由 `20% + 16%×5` 恢复为原先更舒展的 5 卡比例 `24% + 19%×4`（宇数小店 / 公众号 / B 站 / X / TG），同步清理不再引用的 `assets/studio/qq.svg`；底部「问题反馈与交流」表格与 `.github/ISSUE_TEMPLATE/config.yml` 中的 QQ 频道入口完整保留。
+- **将 GitHub 项目主页与三语下载按钮的圣诞限定装饰与文案全面切换为 2027 新年红金灯笼与烟花主题**：
+  - 移除圣诞祝福横幅（`assets/holiday-christmas{,-ja,-en}.svg`），新增与工作室视觉体系统一的深浅色自适应 2027 新年祝福胶囊（`assets/holiday-newyear-2027{,-ja,-en}.svg`，左挂迷你红金灯笼 + 右绽细腻金红烟花），同步更新中/日/英三语 README 顶部引用与 `alt` 文案；
+  - 将中/日/英三语 `@3x`（`1140×228`）液态玻璃「下载最新版本」按钮（`assets/btn-download{,-ja,-en}.png`）与生成器（`Tools/make-download-btn.swift`）升级为 **新年绯红液态玻璃质感 + 左上 3D 红金灯笼流苏 + 顶缘双鎏金弧光 + 右上暖金柔光烟花 + 玻璃内缘暗纹烟花**，版本胶囊同步显示 `v1.4.8 · 2027 新年` / `v1.4.8 · 2027`（继续保留 `--classic` 一键切回经典蓝底 `Universal 2` 日常版）。
+
+### 修改内容
+- `README.md`、`README.ja.md`、`README.en.md`：移除顶部工作室卡片栏中的 `QQ` 项并调整其余 5 张卡片宽度为 `24% + 19%×4`（保持 `</a><a` 零空白无缝拼接）；删除无引用资源 `assets/studio/qq.svg`。
+- `assets/holiday-newyear-2027.svg`、`assets/holiday-newyear-2027-ja.svg`、`assets/holiday-newyear-2027-en.svg`（新增），删除 `assets/holiday-christmas{,-ja,-en}.svg`。
+- `README.md`、`README.ja.md`、`README.en.md`：切换顶部节日祝福 `<picture>` 指向 2027 新年 SVG 与三语祝福 `alt` 文案（`2027 新年快乐` / `2027 謹賀新年` / `Happy New Year 2027`）。
+- `Tools/make-download-btn.swift`、`assets/btn-download.png`、`assets/btn-download-ja.png`、`assets/btn-download-en.png`：重构节日矢量绘制辅助函数为 2027 新年绯红灯笼与鎏金烟花主题并重渲三语 `@3x`（`1140×228`）透明 PNG 下载按钮。
+
+### 原因与踩坑
+- PR #50 新增 Telegram 卡片后顶部联排增至 6 张导致视觉拥挤；回退至 5 张后 `telegram.svg` 本身已具备右圆角边框（`x="-100%"`），只需同步三语 README 宽度比例且严守 `</a><a` 零空白即可无缝闭合外框，且底部 QQ 频道与 `yushu-ing/.github/profile/QQ.md` 均未改动、无断链风险。
+- 临近 2027 新年，圣诞主题主页横幅与按钮需及时下线替换，采用新文件名（`holiday-newyear-2027*.svg`）避免 GitHub Camo/CDN 缓存旧图；灯笼流苏与右上柔光烟花均严格避开最宽日文按钮文字与画布边界，确保 `@3x` 顶/左/右零裁切与浅深双模高对比度。
+
+### 验证方式
+- 运行 `python3 Tools/loop/audit_repo.py --ci`（`ok: true`，0 issues / 0 warnings）；全仓检索确认零 `assets/studio/qq.svg` 残留引用且三语底部 QQ 频道反馈区完好；在 GitHub 浅色（`#ffffff`）与深色（`#0d1117`）的桌面端（`896px`）和移动端（`375px`）视口下无头 Chrome 渲染截图目视核验 5 卡外框连续无错位。
+- 全仓正则检索确认零圣诞装饰/文案残留（历史 `CHANGELOG.md` 除外）；校验三语按钮精确尺寸均为 `1140×228` RGBA 透明通道且顶/左/右边缘零裁切；在 GitHub 浅色（`#ffffff`）与深色（`#0d1117`）背景下双模渲染三语横幅与按钮目视复核通过；运行 `node --check docs/*.js`、`python3 -m py_compile Tools/sync-rules.py Tools/loop/*.py` 与 `python3 Tools/loop/audit_repo.py --ci`（`ok: true`）全绿。
+
 ## [1.4.8] - 2026-12-28
 ### 更新内容
 - **修复国行 Apple Silicon 卸载 `RegionSpoof` 重启后因 AuxKC 残留仍显示「外版 `LL/A`」的检测误判与卸载引导（Refs #37，PR #44）**：
